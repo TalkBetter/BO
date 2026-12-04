@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#22382d">
+  <title>邱老師黑板｜拍照辨識數字表格</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="board">
+    <header class="masthead">
+      <h1>邱老師黑板</h1>
+      <p class="quota" id="quota" hidden></p>
+    </header>
+
+    <!-- 尚未拍照 -->
+    <section id="empty" class="empty">
+      <p class="lead">拍下黑板上的數字表格，三個 AI 模型會各讀一次，再逐格比對。</p>
+      <ul class="tips">
+        <li>讓表格盡量填滿畫面，正面拍、不要斜</li>
+        <li>避開反光和粉筆灰太厚的地方</li>
+        <li>辨識約需 15 秒</li>
+      </ul>
+    </section>
+
+    <!-- 照片預覽 -->
+    <figure id="photoWrap" class="photo" hidden>
+      <img id="photo" alt="剛拍的黑板照片">
+    </figure>
+
+    <!-- 辨識中 -->
+    <section id="working" class="working" hidden aria-live="polite">
+      <div class="chalkline" aria-hidden="true"></div>
+      <p>三個模型辨識中… <span id="elapsed">0</span> 秒</p>
+    </section>
+
+    <!-- 錯誤 -->
+    <section id="error" class="error" hidden role="alert">
+      <p id="errorText"></p>
+      <div id="codeRow" class="code-row" hidden>
+        <label for="codeInput">通行碼</label>
+        <input id="codeInput" type="password" autocomplete="off">
+        <button type="button" id="codeSave" class="btn-quiet">儲存並重試</button>
+      </div>
+    </section>
+
+    <!-- 結果 -->
+    <section id="result" class="result" hidden>
+      <p class="verdict" id="verdict"></p>
+      <ul class="warnings" id="warnings"></ul>
+
+      <div class="grid-scroll">
+        <table class="grid" id="grid" aria-describedby="legend"></table>
+      </div>
+
+      <dl class="legend" id="legend">
+        <div><dt><span class="swatch s-agree">78</span></dt><dd>三個模型讀到一樣</dd></div>
+        <div><dt><span class="swatch s-majority">78</span></dt><dd>兩個一樣、一個不同，請看一眼</dd></div>
+        <div><dt><span class="swatch s-conflict">78</span></dt><dd>答案都不同，請確認</dd></div>
+        <div><dt><span class="swatch s-edited">78</span></dt><dd>老師已修改</dd></div>
+      </dl>
+      <p class="hint">點任一格可看各模型的讀法並修改。</p>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="actions">
+        <button type="button" id="copyBtn" class="btn-quiet">複製表格（可貼到 Excel）</button>
+        <span id="copied" class="copied" hidden>已複製</span>
+      </div>
+
+      <details class="models">
+        <summary>各模型辨識明細</summary>
+        <table id="modelTable"></table>
+        <p class="fine" id="costLine"></p>
+      </details>
+    </section>
+  </main>
+
+  <!-- 粉筆槽：拍照按鈕 -->
+  <nav class="tray" aria-label="拍照">
+    <label class="btn-shoot" for="camInput">拍照辨識</label>
+    <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+    <label class="btn-album" for="albumInput">從相簿選</label>
+    <input id="albumInput" type="file" accept="image/*" hidden>
+  </nav>
+
+  <!-- 單格明細 / 修改 -->
+  <dialog id="cellDialog" class="cell-dialog">
+    <form method="dialog" id="cellForm">
+      <h2 id="cellTitle"></h2>
+      <ul id="cellVotes" class="votes"></ul>
+      <label for="cellInput">正確數字</label>
+      <input id="cellInput" type="text" inputmode="decimal" autocomplete="off">
+      <div class="dialog-actions">
+        <button value="cancel" class="btn-quiet">取消</button>
+        <button value="save" id="cellSave" class="btn-solid">確定</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

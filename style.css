@@ -1,0 +1,289 @@
+/* 邱老師黑板：整個頁面就是一塊黑板，按鈕放在下方的粉筆槽。
+   粉筆顏色＝比對狀態：白（一致）、黃（請看一眼）、紅（請確認）、藍（老師改過）。 */
+
+:root {
+  --board: #22382d;        /* 黑板綠 */
+  --board-deep: #1a2c23;   /* 黑板較深處、格線 */
+  --chalk: #eef0ea;        /* 白粉筆 */
+  --chalk-dim: #b9c4bc;    /* 擦過的白 */
+  --yellow: #f2d56b;       /* 黃粉筆 */
+  --red: #f39a8f;          /* 紅粉筆 */
+  --blue: #9cc8ef;         /* 藍粉筆 */
+  --tray: #8a6a46;         /* 木頭粉筆槽 */
+  --tray-edge: #6c5035;
+
+  --num: "Atkinson Hyperlegible", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --text: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(120% 80% at 30% 10%, rgba(255,255,255,.05), transparent 60%),
+    radial-gradient(90% 60% at 80% 90%, rgba(255,255,255,.035), transparent 70%),
+    var(--board);
+  color: var(--chalk);
+  font-family: var(--text);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.board {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 18px 140px;   /* 底部留給粉筆槽 */
+}
+
+/* 標題：像寫在黑板左上角 */
+.masthead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2px solid rgba(238,240,234,.22);
+  padding-bottom: 8px;
+  margin-bottom: 18px;
+}
+.masthead h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.quota {
+  margin: 0;
+  font-size: 14px;
+  color: var(--chalk-dim);
+  font-family: var(--num);
+}
+
+/* 空白狀態 */
+.lead { font-size: 19px; margin: 0 0 12px; max-width: 34em; }
+.tips { margin: 0; padding-left: 1.2em; color: var(--chalk-dim); }
+.tips li { margin: 2px 0; }
+
+/* 照片 */
+.photo { margin: 0 0 16px; }
+.photo img {
+  display: block;
+  width: 100%;
+  max-height: 34vh;
+  object-fit: contain;
+  object-position: left center;
+  border: 2px solid rgba(238,240,234,.18);
+  border-radius: 4px;
+  background: var(--board-deep);
+}
+
+/* 辨識中：一條粉筆線慢慢畫過去 */
+.working p { margin: 8px 0 0; color: var(--chalk-dim); font-family: var(--num); }
+.chalkline {
+  height: 3px;
+  background: linear-gradient(90deg, var(--chalk) 0 40%, transparent 40%);
+  background-size: 250% 100%;
+  animation: draw 1.6s ease-in-out infinite;
+  opacity: .8;
+  border-radius: 2px;
+}
+@keyframes draw { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+/* 錯誤 */
+.error {
+  border-left: 4px solid var(--red);
+  padding: 4px 0 4px 12px;
+  margin: 12px 0;
+}
+.error p { margin: 0; }
+.code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.code-row input { width: 10em; }
+
+/* 結果 */
+.verdict { font-size: 19px; margin: 0 0 6px; }
+.warnings { margin: 0 0 10px; padding-left: 1.2em; color: var(--yellow); font-size: 15px; }
+.warnings:empty { display: none; }
+
+.grid-scroll {
+  overflow-x: auto;
+  margin: 10px -18px 0;
+  padding: 0 18px 6px;
+}
+.grid {
+  border-collapse: collapse;
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.grid th {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--chalk-dim);
+  padding: 0 4px 2px;
+}
+.grid th[scope="row"] { padding: 0 8px 0 0; text-align: right; }
+.grid td {
+  border: 2px solid rgba(238,240,234,.55);
+  padding: 0;
+}
+.cell {
+  display: block;
+  width: 100%;
+  min-width: 52px;
+  min-height: 48px;
+  padding: 8px 6px;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--chalk);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.cell:hover { background: rgba(255,255,255,.05); }
+.cell:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+
+/* 狀態：顏色＋形狀雙重提示（色弱也看得出來） */
+.st-agree    { color: var(--chalk); }
+.st-majority { color: var(--yellow); text-decoration: underline dotted 2px; text-underline-offset: 5px; }
+.st-conflict { color: var(--red); text-decoration: underline wavy 2px; text-underline-offset: 5px; font-weight: 700; }
+.st-single   { color: var(--yellow); text-decoration: underline dotted 2px; text-underline-offset: 5px; }
+.st-missing  { color: var(--red); }
+.st-edited   { color: var(--blue); text-decoration: underline 2px; text-underline-offset: 5px; }
+
+/* 圖例 */
+.legend { margin: 14px 0 4px; display: grid; gap: 6px; font-size: 15px; }
+.legend div { display: flex; align-items: center; gap: 10px; }
+.legend dt, .legend dd { margin: 0; }
+.swatch {
+  display: inline-block;
+  min-width: 42px;
+  text-align: center;
+  font-family: var(--num);
+  font-size: 18px;
+  border: 2px solid rgba(238,240,234,.4);
+  padding: 0 4px;
+}
+.s-agree    { color: var(--chalk); }
+.s-majority { color: var(--yellow); text-decoration: underline dotted 2px; text-underline-offset: 4px; }
+.s-conflict { color: var(--red); text-decoration: underline wavy 2px; text-underline-offset: 4px; font-weight: 700; }
+.s-edited   { color: var(--blue); text-decoration: underline 2px; text-underline-offset: 4px; }
+.hint { margin: 2px 0 14px; color: var(--chalk-dim); font-size: 15px; }
+
+/* 統計 */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0 0 14px;
+  font-family: var(--num);
+}
+.stats span { white-space: nowrap; }
+.stats b { font-size: 22px; font-weight: 700; margin-left: 4px; }
+
+.actions { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.copied { color: var(--chalk-dim); font-size: 15px; }
+
+/* 模型明細 */
+.models { border-top: 2px solid rgba(238,240,234,.15); padding-top: 10px; }
+.models summary { cursor: pointer; color: var(--chalk-dim); }
+.models table { border-collapse: collapse; margin-top: 8px; font-size: 15px; font-family: var(--num); }
+.models th, .models td { text-align: left; padding: 4px 14px 4px 0; vertical-align: top; }
+.models th { font-weight: 400; color: var(--chalk-dim); }
+.fine { color: var(--chalk-dim); font-size: 14px; }
+
+/* 按鈕 */
+button, input { font: inherit; }
+.btn-quiet {
+  color: var(--chalk);
+  background: transparent;
+  border: 2px solid rgba(238,240,234,.55);
+  border-radius: 6px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.btn-quiet:hover { border-color: var(--chalk); }
+.btn-solid {
+  color: var(--board-deep);
+  background: var(--chalk);
+  border: 2px solid var(--chalk);
+  border-radius: 6px;
+  padding: 8px 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+:is(button, .btn-shoot, .btn-album, input):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+input[type="text"], input[type="password"] {
+  color: var(--chalk);
+  background: var(--board-deep);
+  border: 2px solid rgba(238,240,234,.45);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+/* 粉筆槽 */
+.tray {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(var(--tray), var(--tray-edge));
+  border-top: 4px solid #a68259;
+  box-shadow: 0 -6px 18px rgba(0,0,0,.25);
+}
+.btn-shoot {
+  flex: 1 1 auto;
+  max-width: 360px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--board-deep);
+  background: var(--chalk);
+  padding: 14px 20px;
+  border-radius: 999px;   /* 像一支粉筆橫躺在槽裡 */
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.12);
+  cursor: pointer;
+  user-select: none;
+}
+.btn-album {
+  flex: 0 0 auto;
+  color: #f6ead9;
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  padding: 10px 4px;
+}
+.tray.busy .btn-shoot, .tray.busy .btn-album { opacity: .5; pointer-events: none; }
+
+/* 單格對話框 */
+.cell-dialog {
+  border: 2px solid rgba(238,240,234,.5);
+  border-radius: 10px;
+  background: var(--board-deep);
+  color: var(--chalk);
+  padding: 18px 20px;
+  width: min(92vw, 360px);
+}
+.cell-dialog::backdrop { background: rgba(10,18,14,.6); }
+.cell-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.votes { list-style: none; margin: 0 0 14px; padding: 0; font-family: var(--num); }
+.votes li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid rgba(238,240,234,.12); }
+.votes b { font-size: 20px; }
+.cell-dialog label { display: block; color: var(--chalk-dim); font-size: 15px; margin-bottom: 4px; }
+.cell-dialog input { width: 100%; font-family: var(--num); font-size: 24px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chalkline { animation: none; background: var(--chalk-dim); }
+}
