@@ -507,8 +507,6 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
       <p class="fine" id="pullPhotoMsg" hidden></p>
     </div>
     <div class="pull-info">
-    <p class="verdict-sub" id="pullMeta" style="margin:0 0 6px"></p>
-    <div id="pullNotes"></div>
     <div class="inline">
       <div class="seg" role="group" aria-label="排列方式" style="margin-left:0">
         <button type="button" id="pullBySeat" aria-pressed="false">依號碼</button>
@@ -516,12 +514,6 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
       </div>
     </div>
     <div id="pullList"></div>
-    <p class="legend" aria-label="顏色說明">
-      <span><b class="st-agree">+4</b>三個模型一致</span>
-      <span><b class="st-majority">+4</b>請看一眼</span>
-      <span><b class="st-conflict">+4</b>請確認</span>
-      <span><b class="st-edited">+4</b>老師改過</span>
-    </p>
     </div>
   </div>
   <div class="sheet-foot">
@@ -1552,7 +1544,6 @@ function openPull(date, board) {
   pull.edited = new Set();
   const when = new Date(board.updatedAt);
   $("pullTitle").textContent = `轉入拍照結果：${fmtDay(date)}`;
-  $("pullMeta").textContent = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}，${board.seats.length} 個座號。請對照照片看一眼，看錯的點分數修改，再按下方「轉入」。`;
   $("pullPhoto").classList.remove("zoomed");
   loadPullPhoto(date, pull.board);
   renderPull();
@@ -1597,12 +1588,12 @@ function pullPreview() {
     const after = s.value === null && s.status === "missing" ? before : num(s.value);
     return { s, st, label: st ? st.label : noRoster ? `${s.seat} 號` : null, before, after, skip: !st && !noRoster };
   });
-  return { items, noRoster, n: items.filter((x) => !x.skip && x.after !== x.before).length, skipped: items.filter((x) => x.skip).map((x) => x.s.seat) };
+  return { items, noRoster, n: items.filter((x) => !x.skip && x.after !== x.before).length };
 }
 
 const boardValue = (s) => (s.value === null ? el("span", { class: "blank", textContent: s.status === "missing" ? "讀不出" : "沒寫" }) : signed(s.value));
 function renderPull() {
-  const { items, noRoster, n, skipped } = pullPreview();
+  const { items, noRoster, n } = pullPreview();
   const layout = Array.isArray(pull.board.layout) && pull.board.layout.length ? pull.board.layout : null;
   const order = layout ? pull.order : "seat";
   $("pullBySeat").setAttribute("aria-pressed", String(order === "seat"));
@@ -1610,11 +1601,6 @@ function renderPull() {
   $("pullByPhoto").disabled = !layout;
   $("pullByPhoto").title = layout ? "" : "這筆紀錄沒有照片上的排列";
 
-  const notes = [];
-  if (noRoster) notes.push(el("p", { class: "fine", textContent: `這台電腦還沒有學生名單，轉入時會用這 ${items.length} 個座號建立名單（雲端不存姓名，之後可以到「學生名單」補上）。` }));
-  if (skipped.length) notes.push(el("p", { class: "fine", textContent: `名單裡沒有座號 ${seatRanges(skipped)}，這些不會轉入（灰色）。` }));
-  if (pull.edited.size) notes.push(el("p", { class: "fine", textContent: `改過 ${pull.edited.size} 格（藍色）。按「轉入」時，雲端的拍照結果也會一起改正，其他電腦轉入的也是改過的。` }));
-  $("pullNotes").replaceChildren(...notes);
   const label = (x) => `座號 ${x.s.seat}${x.label ? " " + x.label : ""}，照片上 ${x.s.value === null ? "沒寫" : signed(x.s.value)}，點一下修改`;
 
   const bySeat = new Map(items.map((x) => [x.s.seat, x]));
@@ -1669,43 +1655,23 @@ function savePullCell(seat, v) {
 for (const [id, order] of [["pullBySeat", "seat"], ["pullByPhoto", "photo"]]) {
   $(id).onclick = () => { pull.order = order; localStorage.setItem("bo-pull-order", order); renderPull(); };
 }
+// 轉入：寫入這台電腦、關掉畫面，不另外顯示提示（雲端沒更新成功才說）
 $("pullApply").onclick = async () => {
   const date = pull.date, dkey = dk(date), board = pull.board;
-  const hadRoster = students.length > 0;
-  const undo = snapshot(dkey);
-  if (!hadRoster) addSeatsToRoster(board.seats.map((s) => s.seat));
-  const plan = planBoard(dkey, board.seats);
-  const n = plan.filter((x) => x.st && x.after !== x.before).length;
-  writePlan(dkey, plan);
+  if (students.length === 0) addSeatsToRoster(board.seats.map((s) => s.seat));
+  writePlan(dkey, planBoard(dkey, board.seats));
   save();
-  const edited = pull.edited.size, orig = pull.orig;
+  const edited = pull.edited.size;
   $("pullDialog").close();
   render();
-  let done = n ? `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。` : `${fmtDay(date)} 這台電腦的分數不用改。`;
   // 老師在轉入畫面改過的格子，也改正雲端那一筆（照片、排列不動）
-  let fixed = false;
   if (edited) {
     try {
       await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: board.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
-      fixed = true;
-      done += `改過的 ${edited} 格也已更新到雲端。`;
-    } catch (e) { done += `但改過的 ${edited} 格沒有更新到雲端（${netMsg(e)}）。`; }
+    } catch (e) { toast(`這台電腦已經轉入，但改過的 ${edited} 格沒有更新到雲端（${netMsg(e)}）。`); }
     forgetCloudDay(date);
     if (view.mode === "day") renderImportRow();
   }
-  toast(done, async () => {
-    restore(dkey, undo);
-    if (!hadRoster) students = [];
-    save();
-    render();
-    let msg = "已復原。";
-    try {
-      if (fixed) { await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: orig.seats.map(({ seat, value, status }) => ({ seat, value, status })) }); msg = "已復原，雲端也放回原本的拍照結果。"; }
-    } catch (e) { msg = `已復原這台電腦的分數，但雲端沒有改回來（${netMsg(e)}）。`; }
-    forgetCloudDay(date);
-    if (view.mode === "day") renderImportRow();
-    toast(msg);
-  });
 };
 $("pullDialog").addEventListener("close", () => {
   if (pull.photoUrl) { URL.revokeObjectURL(pull.photoUrl); pull.photoUrl = null; }
