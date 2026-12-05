@@ -1429,10 +1429,10 @@ $("scanDialog").addEventListener("close", async () => {
 });
 
 // ---------- 轉入拍照結果（一次一天：現在看的這一天） ----------
-// 只能轉入今天往前推 5 日內的日子（雲端不刪，限制在這裡）
+// 保留5日：今天往前推 5 日以前的日子不能轉入（雲端不刪，限制在這裡）；今天以後的日子（先記到明天之類）可以
 const PULL_DAYS = 5;
-function pullRange() { const t = today(); return [addDays(t, -PULL_DAYS), t]; }
-function canPull(d) { const [from, to] = pullRange(); return d >= from && d <= to; }
+const pullFrom = () => addDays(today(), -PULL_DAYS);
+const canPull = (d) => d >= pullFrom();
 /** 座號清單寫成區間：[4,5,6,7,9] → 「4–7、9」 */
 function seatRanges(list) {
   const a = [...new Set(list)].sort((x, y) => x - y), out = [];
@@ -1469,9 +1469,8 @@ async function checkCloudDay(d) {
 function renderImportRow() {
   const d = view.day, btn = $("pullDay"), note = $("pullNote");
   if (!canPull(d)) {
-    const [from, to] = pullRange();
     btn.disabled = true;
-    note.textContent = `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(from)}–${fmtShort(to)}）`;
+    note.textContent = `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(pullFrom())} 起的日子）`;
     return;
   }
   let c = cloudDays.get(isoDate(d));
