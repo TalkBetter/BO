@@ -631,7 +631,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 // 座號：姓名前面的數字（「31 林小美」→ 31），沒有就用第幾個（索引＋1）。
 // 拍黑板：辨識完直接寫入，黑板上的座號分數「覆蓋」那天的分數；同時由 API 存到雲端（D1，每天只留最後一次）。
 
-const API = new URLSearchParams(location.search).get("api") || "https://blackboard-ocr.a0hserptw.workers.dev";
+const API = new URLSearchParams(location.search).get("api") || "https://blackboard-ocr.advposys.workers.dev";
 const MAX_EDGE = 2000;        // 長邊縮到 2000 px
 const JPEG_QUALITY = 0.85;
 const MINUS = "−";

@@ -19,7 +19,7 @@
 ## 架構
 
 - **網頁**：這個 repo，放在 GitHub Pages 上，整個頁面就是 `index.html` 一個檔案；`score.html` 只負責轉到新網址。2026-12-05 起取代原本的「拍黑板辨識表格」頁面（舊頁面在 git 紀錄裡）。名單和分數存在瀏覽器的 `score-students`、`score-scores`、`score-groups`，鍵名沿用 score.html 時期的，換成 index.html 後資料照樣讀得到。
-- **辨識 API**：Cloudflare Worker `blackboard-ocr`，原始碼不在這個 repo。它會同時呼叫 Workers AI 上的三個視覺模型，再依座號多數決（Worker 也還有舊表格頁面用的 `POST /api/recognize`，網頁已不使用）：
+- **辨識 API**：Cloudflare Worker `blackboard-ocr`（https://blackboard-ocr.advposys.workers.dev ，2026-12-05 搬到新的 Cloudflare 帳號，舊帳號的紀錄和照片沒有搬），原始碼不在這個 repo。它會同時呼叫 Workers AI 上的三個視覺模型，再依座號多數決（Worker 也還有舊表格頁面用的 `POST /api/recognize`，網頁已不使用）：
   - `@cf/meta/llama-4-scout-17b-16e-instruct`
   - `@cf/qwen/qwen3.8-27b`
   - `@cf/google/gemma-4-26b-a4b-it`
