@@ -78,6 +78,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 7px 14px; cursor: pointer;
 }
 .btn-quiet:hover { border-color: var(--chalk); }
+.btn-quiet:disabled { opacity: .45; cursor: default; border-color: rgba(238,240,234,.55); }
 .btn-solid {
   color: var(--board-deep); background: var(--chalk); border: 2px solid var(--chalk); border-radius: 6px;
   padding: 7px 18px; font-weight: 700; cursor: pointer;
@@ -137,6 +138,9 @@ input[type="text"], input[type="number"], input[type="password"], textarea, sele
 .seg { display: inline-flex; border: 2px solid rgba(238,240,234,.45); border-radius: 999px; overflow: hidden; margin-left: auto; }
 .seg button { background: none; border: 0; padding: 5px 14px; cursor: pointer; color: var(--chalk-dim); }
 .seg button[aria-pressed="true"] { background: var(--chalk); color: var(--board-deep); font-weight: 700; }
+.day-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-left: auto; }
+.day-tools .seg { margin-left: 0; }
+.day-excel { padding: 5px 14px; font-size: 15px; }
 .day-note { margin: 2px 0 8px; color: var(--chalk-dim); }
 .import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 14px; }
 .btn-import {   /* 黃色粉筆：整顆填色，在明細頁一眼就看得到 */
@@ -303,6 +307,25 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 .votes li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
+/* 轉入：照片固定不動，捲清單對照（桌機在左邊，手機在上方） */
+.pull-media { position: sticky; top: -12px; z-index: 2; background: var(--board-deep); margin-top: -12px; padding: 12px 0 4px; }
+.pull-media .scan-photo { margin-bottom: 8px; }
+.pull-media .fine { margin: 0 0 8px; }
+@media (min-width: 760px) {
+  .pull-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 20px; align-items: start; }
+  .pull-media .scan-photo { max-height: calc(min(100dvh, 980px) - 190px); }
+  .pull-media .scan-photo.zoomed { max-height: calc(min(100dvh, 980px) - 190px); }
+}
+/* 轉入：依照片排列（每條紙條一欄，跟黑板一樣由左到右、由上到下） */
+.photo-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(108px, 1fr); gap: 0 16px; overflow-x: auto; padding-bottom: 4px; }
+.photo-col { min-width: 0; }
+.pcell { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 42px; border-bottom: 1px solid var(--line); }
+.pcell .tag { font-size: 19px; height: 42px; }
+.pcell .pv { font-family: var(--num); font-size: 21px; font-weight: 700; white-space: nowrap; }
+.pcell .pv .blank { font-family: var(--text); font-size: 13px; font-weight: 400; color: var(--chalk-dim); }
+.pcell .was { display: block; font-family: var(--num); font-size: 12px; font-weight: 400; color: var(--chalk-dim); text-decoration: none; line-height: 1.1; }
+.pcell.skip { opacity: .5; }
+
 /* 名單 */
 .roster-text { width: 100%; min-height: 46vh; font-family: var(--num); font-size: 17px; line-height: 1.7; resize: vertical; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
@@ -328,6 +351,10 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
   .today-tag { font-size: 11px; line-height: 1; padding-left: 2px; }
   .dsum { font-size: 14px; }
   .seg { margin-left: 0; }
+  .day-tools { margin-left: 0; }
+  .pull-media { top: -10px; margin-top: -10px; padding-top: 10px; }
+  .pull-media .scan-photo { max-height: 30vh; }
+  .pull-media .scan-photo.zoomed { max-height: 55vh; }
   .day-nav h2 { font-size: 20px; min-width: 7.4em; }
   .brow { grid-template-columns: 2.4rem 4.6em minmax(50px,1fr) 2.8rem; }
   .sheet-body { padding: 10px 12px 16px; }
@@ -378,9 +405,12 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
         <h2 id="dayTitle"></h2>
         <button type="button" class="nav" id="nextDay" aria-label="後一天">›</button>
       </div>
-      <div class="seg" role="group" aria-label="顯示方式">
-        <button type="button" id="tabScore" aria-pressed="true">加減分</button>
-        <button type="button" id="tabChart" aria-pressed="false">長條圖</button>
+      <div class="day-tools">
+        <div class="seg" role="group" aria-label="顯示方式">
+          <button type="button" id="tabScore" aria-pressed="true">加減分</button>
+          <button type="button" id="tabChart" aria-pressed="false">長條圖</button>
+        </div>
+        <button type="button" class="btn-quiet day-excel" id="dayExcel">下載當日 Excel</button>
       </div>
     </div>
     <p class="day-note" id="dayNote"></p>
@@ -466,6 +496,42 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
   </div>
 </dialog>
 
+<!-- 轉入拍照結果：照片＋分數，可依號碼或依照片排列對照 -->
+<dialog id="pullDialog" class="sheet" aria-labelledby="pullTitle">
+  <div class="sheet-head">
+    <h2 id="pullTitle"></h2>
+    <button type="button" class="close" data-close aria-label="關閉">×</button>
+  </div>
+  <div class="sheet-body pull-body">
+    <div class="pull-media">
+      <figure class="scan-photo" id="pullPhoto" title="點一下放大／縮小"><img id="pullImg" alt="這天拍的黑板照片"></figure>
+      <p class="fine" id="pullPhotoMsg" hidden></p>
+    </div>
+    <div class="pull-info">
+    <p class="verdict-sub" id="pullMeta" style="margin:0 0 6px"></p>
+    <div id="pullNotes"></div>
+    <div class="inline">
+      <div class="seg" role="group" aria-label="排列方式" style="margin-left:0">
+        <button type="button" id="pullBySeat" aria-pressed="false">依號碼</button>
+        <button type="button" id="pullByPhoto" aria-pressed="true">依照片排列</button>
+      </div>
+    </div>
+    <div id="pullList"></div>
+    <p class="legend" aria-label="顏色說明">
+      <span><b class="st-agree">+4</b>三個模型一致</span>
+      <span><b class="st-majority">+4</b>請看一眼</span>
+      <span><b class="st-conflict">+4</b>請確認</span>
+      <span><b class="st-edited">+4</b>老師改過</span>
+    </p>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="link left" id="pullArchive" hidden>刪除雲端存檔</button>
+    <button type="button" class="btn-quiet" data-close>取消</button>
+    <button type="button" class="btn-solid" id="pullApply"></button>
+  </div>
+</dialog>
+
 <!-- 修改辨識到的一格 -->
 <dialog id="cellDialog" aria-labelledby="cellTitle">
   <form method="dialog">
@@ -511,7 +577,8 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
   </div>
   <div class="sheet-foot">
     <span class="fine" id="sumCopied" hidden>已複製</span>
-    <button type="button" class="btn-quiet" id="sumCopy">複製表格（可貼到 Excel）</button>
+    <button type="button" class="btn-quiet" id="sumCopy">複製表格</button>
+    <button type="button" class="btn-quiet" id="sumExcel">下載 Excel 檔</button>
     <button type="button" class="btn-solid" data-close>關閉</button>
   </div>
 </dialog>
@@ -559,7 +626,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
   <form method="dialog">
     <p id="askText" style="margin-top:0"></p>
     <div class="dialog-actions">
-      <button value="cancel" class="btn-quiet">取消</button>
+      <button value="cancel" id="askCancel" class="btn-quiet">取消</button>
       <button value="ok" id="askOk" class="btn-solid">確定</button>
     </div>
   </form>
@@ -729,6 +796,7 @@ function apiHeaders() {
   if (code) h["X-Access-Code"] = code;
   return h;
 }
+const netMsg = (e) => (e.message === "Failed to fetch" ? "連不到雲端，請檢查網路" : e.message);
 async function cloud(method, path, body) {
   const res = await fetch(API + path, { method, headers: apiHeaders(), body: body ? JSON.stringify(body) : undefined });
   let data = null;
@@ -815,7 +883,8 @@ function renderMonth() {
     cal.append(el("button", {
       type: "button", class: "week", textContent: "週統計",
       "aria-label": `${fmtShort(ws)} 到 ${fmtShort(we)} 週統計`,
-      onclick: () => openSummary(`週統計：${fmtShort(ws)}（日）– ${fmtShort(we)}（六）`, Array.from({ length: 7 }, (_, i) => addDays(ws, i))),
+      onclick: () => openSummary(`週統計：${fmtShort(ws)}（日）– ${fmtShort(we)}（六）`, Array.from({ length: 7 }, (_, i) => addDays(ws, i)),
+        `週統計 ${ws.getFullYear()}-${ws.getMonth() + 1}-${ws.getDate()}至${we.getMonth() + 1}-${we.getDate()}`),
     }));
   }
 }
@@ -823,7 +892,8 @@ $("prevMonth").onclick = () => goMonth(new Date(view.month.getFullYear(), view.m
 $("nextMonth").onclick = () => goMonth(new Date(view.month.getFullYear(), view.month.getMonth() + 1, 1));
 $("monthSumBtn").onclick = () => {
   const m = view.month, n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-  openSummary(`${m.getFullYear()} 年 ${m.getMonth() + 1} 月統計`, Array.from({ length: n }, (_, i) => addDays(m, i)));
+  openSummary(`${m.getFullYear()} 年 ${m.getMonth() + 1} 月統計`, Array.from({ length: n }, (_, i) => addDays(m, i)),
+    `${m.getFullYear()}年${m.getMonth() + 1}月統計`);
 };
 
 // ---------- 單日明細 ----------
@@ -831,9 +901,9 @@ function renderDay() {
   const d = view.day, key = dk(d);
   $("dayTitle").textContent = fmtDay(d);
   $("backMonth").textContent = `‹ 回 ${d.getMonth() + 1} 月月曆`;
-  const [from, to] = pullRange();
-  $("pullDay").disabled = !canPull(d);
-  $("pullNote").textContent = canPull(d) ? `（保留${PULL_DAYS}日）` : `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(from)}–${fmtShort(to)}）`;
+  renderImportRow();
+  $("dayExcel").disabled = students.length === 0;
+  $("dayExcel").title = students.length ? "" : "還沒有學生名單";
   $("tabScore").setAttribute("aria-pressed", String(view.tab === "score"));
   $("tabChart").setAttribute("aria-pressed", String(view.tab === "chart"));
   const r = roster();
@@ -941,9 +1011,11 @@ function renderBars(box, items, emptyText) {
 }
 
 // ---------- 週／月統計 ----------
-const sum = { items: [], sort: "seat" };
-function openSummary(title, dates) {
+const sum = { items: [], sort: "seat", dates: [], name: "" };
+function openSummary(title, dates, name) {
   const t = totals(dates);
+  sum.dates = dates;
+  sum.name = name;
   sum.items = roster().map((s) => ({ tag: s.seat, label: s.label, value: num(t[s.key]) }));
   const n = dates.filter((d) => studentSum(dk(d)) !== null).length;
   $("sumTitle").textContent = title;
@@ -965,6 +1037,105 @@ $("sumCopy").onclick = async () => {
   show("sumCopied", true);
   setTimeout(() => show("sumCopied", false), 2000);
 };
+function downloadXlsx(name, dates) {
+  const a = el("a", { href: URL.createObjectURL(statsXlsx(name, dates)), download: `邱老師加分_${name.replace(/\s+/g, "_")}.xlsx` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("sumExcel").onclick = () => downloadXlsx(sum.name, sum.dates);
+
+// ---------- 產生 Excel 檔（.xlsx）：自己打包，不用外部程式庫 ----------
+// 一列一位學生（依座號）：座號、姓名、有紀錄的每一天、合計；最後一列是全班合計。數字是真的數字，可以再加總。
+function statsXlsx(sheetName, dates) {
+  const r = roster();
+  const single = dates.length === 1;            // 當日：只有那一天一欄，不另加「合計」欄
+  const days = single ? dates : dates.filter((d) => studentSum(dk(d)) !== null);
+  const col = (i) => (i >= 26 ? col(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
+  const x = (v) => String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const str = (ref, v, st = 0) => `<c r="${ref}" t="inlineStr"${st ? ` s="${st}"` : ""}><is><t>${x(v)}</t></is></c>`;
+  const n = (ref, v, st = 0) => `<c r="${ref}"${st ? ` s="${st}"` : ""}><v>${v}</v></c>`;
+  const f = (ref, formula, v, st) => `<c r="${ref}" s="${st}"><f>${formula}</f><v>${v}</v></c>`;
+  const first = 2, lastDay = 2 + days.length - 1;   // 欄位：0 座號、1 姓名、2… 每天、最後 合計
+  const totalCol = single ? null : 2 + days.length;
+  const lastCol = single ? lastDay : totalCol;
+  const lastRow = r.length + 1;
+  const rows = [];
+  rows.push(`<row r="1">${[str("A1", "座號", 1), str("B1", "姓名", 1),
+    ...days.map((d, i) => str(`${col(first + i)}1`, `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`, 1)),
+    single ? "" : str(`${col(totalCol)}1`, "合計", 1)].join("")}</row>`);
+  const colSum = days.map(() => 0);
+  let all = 0;
+  r.forEach((s, i) => {
+    const row = i + 2;
+    const vals = days.map((d) => num(scores[dk(d)]?.[s.key]));
+    const total = vals.reduce((a, b) => a + b, 0);
+    vals.forEach((v, j) => { colSum[j] += v; });
+    all += total;
+    rows.push(`<row r="${row}">${[n(`A${row}`, s.seat), str(`B${row}`, s.label),
+      ...vals.map((v, j) => (v || single ? n(`${col(first + j)}${row}`, v, 2) : "")),
+      single ? "" : days.length ? f(`${col(totalCol)}${row}`, `SUM(${col(first)}${row}:${col(lastDay)}${row})`, total, 3) : n(`${col(totalCol)}${row}`, 0, 3)].join("")}</row>`);
+  });
+  if (r.length) {
+    const row = lastRow + 1;
+    rows.push(`<row r="${row}">${[str(`B${row}`, "全班合計", 1),
+      ...colSum.map((v, j) => f(`${col(first + j)}${row}`, `SUM(${col(first + j)}2:${col(first + j)}${lastRow})`, v, 3)),
+      single ? "" : f(`${col(totalCol)}${row}`, `SUM(${col(totalCol)}2:${col(totalCol)}${lastRow})`, all, 3)].join("")}</row>`);
+  }
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="7" customWidth="1"/><col min="2" max="2" width="14" customWidth="1"/><col min="3" max="${lastCol + 1}" width="11" customWidth="1"/></cols><sheetData>${rows.join("")}</sheetData></worksheet>`;
+  const safeName = sheetName.replace(/[\\/?*[\]:]/g, "-").slice(0, 31);
+  const NS = "http://schemas.openxmlformats.org";
+  return zipBlob([
+    { name: "[Content_Types].xml", text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: "_rels/.rels", text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${NS}/officeDocument/2006/relationships"><sheets><sheet name="${x(safeName)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${NS}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${NS}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    // 樣式：0 一般、1 粗體（標題）、2 帶正負號（+4、-2）、3 粗體帶正負號（合計）
+    { name: "xl/styles.xml", text: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="+0;-0;0"/></numFmts><fonts count="2"><font><sz val="12"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>` },
+    { name: "xl/worksheets/sheet1.xml", text: sheet },
+  ]);
+}
+
+// 最簡單的 ZIP（不壓縮）：xlsx 就是一個裝著 XML 的 ZIP
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function zipBlob(files) {
+  const enc = new TextEncoder(), parts = [], central = [];
+  const DOS_DATE = 33;   // 1980-01-01
+  let offset = 0;
+  for (const file of files) {
+    const name = enc.encode(file.name), data = enc.encode(file.text), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [12, DOS_DATE, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2]]
+      .forEach(([o, v, w]) => (w === 4 ? lh.setUint32(o, v, true) : lh.setUint16(o, v, true)));
+    parts.push(lh, name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [14, DOS_DATE, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [42, offset, 4]]
+      .forEach(([o, v, w]) => (w === 4 ? ch.setUint32(o, v, true) : ch.setUint16(o, v, true)));
+    central.push(ch, name);
+    offset += 30 + name.length + data.length;
+  }
+  const size = central.reduce((a, p) => a + p.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [8, files.length, 2], [10, files.length, 2], [12, size, 4], [16, offset, 4]]
+    .forEach(([o, v, w]) => (w === 4 ? end.setUint32(o, v, true) : end.setUint16(o, v, true)));
+  return new Blob([...parts, ...central, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); } catch {
     const ta = el("textarea", { value: text });
@@ -1051,6 +1222,7 @@ async function recognize() {
 
     job.data = data;
     job.cloud = data.cloud || null;
+    if (job.cloud?.saved) forgetCloudDay(job.date);
     job.labels = Object.fromEntries((data.models || []).map((m) => [m.key, m.label]));
     job.seats = data.seats.map((s) => ({ ...s }));
     // 直接寫入：沒有名單就先用黑板上的座號建立
@@ -1178,6 +1350,7 @@ function syncBoard(job) {
     try {
       await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats: job.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
       if (job.rev === rev) { job.dirty = false; job.syncError = null; }
+      forgetCloudDay(job.date);
     } catch (e) {
       job.syncError = e.message;
     }
@@ -1231,8 +1404,11 @@ $("scanUndo").onclick = async () => {
     try {
       await job.sync;   // 等修改送完，再放回上一筆
       const prev = job.cloud.previous;
-      if (prev?.seats?.length) await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats: prev.seats });
+      // 連照片和照片排列一起放回上一筆
+      if (prev?.seats?.length) await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats: prev.seats, photo: prev.photo ?? null, layout: prev.layout ?? null, archivedAt: prev.archivedAt ?? null });
       else await cloud("DELETE", `/api/boards/${isoDate(job.date)}`);
+      forgetCloudDay(job.date);
+      if (view.mode === "day") renderImportRow();
     } catch (e) {
       msg = `已復原這台電腦的分數，但雲端沒有改回來（${e.message}）。`;
     }
@@ -1269,47 +1445,229 @@ function seatRanges(list) {
   return out.join("、");
 }
 const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-$("pullDay").onclick = async () => {
-  const btn = $("pullDay"), date = view.day, dkey = dk(date);
-  if (!canPull(date)) return renderDay();
-  btn.disabled = true;
-  btn.textContent = "轉入中…";
+// 雲端有沒有這天的拍照結果：進到某天時問一次（1 分鐘內不重問）；沒有就不能按
+const CLOUD_TTL = 60000;
+const cloudDays = new Map();   // "2026-12-03" → { state: loading|yes|no|archived|error, board, at }
+const forgetCloudDay = (d) => cloudDays.delete(isoDate(d));
+async function checkCloudDay(d) {
+  const iso = isoDate(d), old = cloudDays.get(iso);
+  // 重問時保留上一次的答案（按鈕不會一直閃成「檢查中」），第一次問才顯示檢查中
+  const asking = old && old.state !== "loading" ? { ...old, pending: true } : { state: "loading", pending: true, at: Date.now() };
+  cloudDays.set(iso, asking);
+  let next;
   try {
-    const { board } = await cloud("GET", `/api/boards/${isoDate(date)}`);
-    if (!board) return toast(`雲端沒有 ${fmtDay(date)} 的拍照結果。`);
-    const when = new Date(board.updatedAt);
-    const at = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}`;
-    const hadRoster = students.length > 0;
-    if (!hadRoster) {
-      if (!(await ask(`這台電腦還沒有學生名單。要用拍照結果的 ${board.seats.length} 個座號建立名單，並轉入 ${fmtDay(date)} 的分數嗎？（雲端不存姓名，之後可以到「學生名單」補上，或匯入檔案）`, "建立名單並轉入"))) return;
-      addSeatsToRoster(board.seats.map((s) => s.seat));
-    }
-    const plan = planBoard(dkey, board.seats);
-    const n = plan.filter((x) => x.st && x.after !== x.before).length;
-    const skipped = plan.filter((x) => !x.st).map((x) => x.s.seat);
-    const skipNote = skipped.length ? `名單裡沒有座號 ${seatRanges(skipped)}，這些不會轉入。` : "";
-    if (!n) {
-      render();
-      return toast((hadRoster ? `${fmtDay(date)} 名單上的分數已經和拍照結果（${at}）一樣。` : `已建立名單，${fmtDay(date)} 的分數和拍照結果一樣。`) + skipNote);
-    }
-    if (hadRoster && !(await ask(`轉入 ${fmtDay(date)} 的拍照結果（${at}）？這天有 ${n} 位的分數會換成照片上的數字。${skipNote}`, "轉入"))) return;
-    const undo = snapshot(dkey);
-    writePlan(dkey, plan);
-    save();
-    render();
-    toast(`已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。`, () => {
-      restore(dkey, undo);
-      if (!hadRoster) students = [];
-      save();
-      render();
-      toast("已復原。");
-    });
+    const { board, archivedAt } = await cloud("GET", `/api/boards/${iso}`);
+    next = { state: board ? "yes" : archivedAt ? "archived" : "no", board, at: Date.now() };
   } catch (e) {
-    toast(`轉入失敗：${e.message === "Failed to fetch" ? "連不到雲端，請檢查網路" : e.message}。`);
+    const retry = Date.now() - CLOUD_TTL + 10000;   // 連不到：10 秒後可重問
+    next = old && old.state !== "loading" && old.state !== "error" ? { ...old, at: retry } : { state: "error", error: e.message, at: retry };
+  }
+  if (cloudDays.get(iso) !== asking) return;   // 這期間這台電腦自己拍照或復原過，以新的為準
+  cloudDays.set(iso, next);
+  if (view.mode === "day" && isoDate(view.day) === iso) renderImportRow();   // 已經換到別天就不動畫面
+}
+function renderImportRow() {
+  const d = view.day, btn = $("pullDay"), note = $("pullNote");
+  if (!canPull(d)) {
+    const [from, to] = pullRange();
+    btn.disabled = true;
+    note.textContent = `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(from)}–${fmtShort(to)}）`;
+    return;
+  }
+  let c = cloudDays.get(isoDate(d));
+  if (!c || (!c.pending && Date.now() - c.at > CLOUD_TTL)) { checkCloudDay(d); c = cloudDays.get(isoDate(d)); }
+  const when = c.board ? new Date(c.board.updatedAt) : null;
+  btn.disabled = c.state === "loading" || c.state === "no" || c.state === "archived";
+  note.textContent = {
+    loading: `（保留${PULL_DAYS}日：檢查雲端…）`,
+    yes: when && `（保留${PULL_DAYS}日：${fmtShort(when)} ${hhmm(when)}${c.board?.source === "edit" ? "修改" : "拍照"}）`,
+    no: `（保留${PULL_DAYS}日：雲端沒有這天的拍照結果）`,
+    archived: `（保留${PULL_DAYS}日：雲端存檔已刪除，不能再轉入）`,
+    error: `（保留${PULL_DAYS}日：連不到雲端，可以按按看）`,
+  }[c.state];
+}
+
+const pull = { date: null, board: null, order: localStorage.getItem("bo-pull-order") || "photo", photoUrl: null };
+$("pullDay").onclick = async () => {
+  const btn = $("pullDay"), date = view.day, iso = isoDate(date);
+  if (!canPull(date)) return renderImportRow();
+  btn.disabled = true;
+  btn.textContent = "讀取中…";
+  try {
+    const { board, archivedAt } = await cloud("GET", `/api/boards/${iso}`);
+    cloudDays.set(iso, { state: board ? "yes" : archivedAt ? "archived" : "no", board, at: Date.now() });
+    if (!board) return toast(archivedAt ? `${fmtDay(date)} 的雲端存檔已刪除，不能再轉入。` : `雲端沒有 ${fmtDay(date)} 的拍照結果。`);
+    openPull(date, board);
+  } catch (e) {
+    toast(`讀不到拍照結果：${netMsg(e)}。`);
   } finally {
     btn.textContent = "轉入拍照結果";
-    btn.disabled = !canPull(view.day);
+    if (view.mode === "day") renderImportRow();
   }
+};
+
+function openPull(date, board) {
+  pull.date = date;
+  pull.board = board;
+  const when = new Date(board.updatedAt);
+  $("pullTitle").textContent = `轉入拍照結果：${fmtDay(date)}`;
+  $("pullMeta").textContent = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}，${board.seats.length} 個座號。請對照照片看一眼，再按下方「轉入」。`;
+  $("pullPhoto").classList.remove("zoomed");
+  loadPullPhoto(date, board);
+  renderPull();
+  $("pullDialog").returnValue = "";
+  $("pullDialog").showModal();
+}
+
+async function loadPullPhoto(date, board) {
+  if (pull.photoUrl) { URL.revokeObjectURL(pull.photoUrl); pull.photoUrl = null; }
+  $("pullImg").removeAttribute("src");
+  show("pullPhoto", false);
+  show("pullPhotoMsg", true);
+  if (!board.photo) { $("pullPhotoMsg").textContent = "這筆紀錄沒有照片（照片功能加上之前拍的）。"; return; }
+  $("pullPhotoMsg").textContent = "照片載入中…";
+  try {
+    const headers = apiHeaders();
+    delete headers["Content-Type"];
+    const res = await fetch(`${API}/api/boards/${isoDate(date)}/photo?v=${board.updatedAt}`, { headers });
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    if (pull.board !== board) return;   // 已經換成別的
+    pull.photoUrl = URL.createObjectURL(blob);
+    $("pullImg").onload = () => {   // 照片比框高時（手機），先捲到中間：座號紙條通常在照片中間
+      const fig = $("pullPhoto");
+      fig.scrollTop = (fig.scrollHeight - fig.clientHeight) / 2;
+    };
+    $("pullImg").src = pull.photoUrl;
+    show("pullPhoto", true);
+    show("pullPhotoMsg", false);
+  } catch {
+    if (pull.board === board) $("pullPhotoMsg").textContent = "照片載入失敗，分數仍然可以轉入。";
+  }
+}
+$("pullPhoto").onclick = () => $("pullPhoto").classList.toggle("zoomed");
+
+/** 每個座號轉入前後的分數。這台電腦還沒有名單時，當作每個座號都是新同學（按轉入才真的建立名單） */
+function pullPreview() {
+  const day = scores[dk(pull.date)] || {}, bySeat = seatMap(), noRoster = students.length === 0;
+  const items = pull.board.seats.map((s) => {
+    const st = bySeat.get(s.seat) || null;
+    const before = st ? num(day[st.key]) : 0;
+    const after = s.value === null && s.status === "missing" ? before : num(s.value);
+    return { s, st, label: st ? st.label : noRoster ? `${s.seat} 號` : null, before, after, skip: !st && !noRoster };
+  });
+  return { items, noRoster, n: items.filter((x) => !x.skip && x.after !== x.before).length, skipped: items.filter((x) => x.skip).map((x) => x.s.seat) };
+}
+
+const boardValue = (s) => (s.value === null ? el("span", { class: "blank", textContent: s.status === "missing" ? "讀不出" : "沒寫" }) : signed(s.value));
+function renderPull() {
+  const { items, noRoster, n, skipped } = pullPreview();
+  const layout = Array.isArray(pull.board.layout) && pull.board.layout.length ? pull.board.layout : null;
+  const order = layout ? pull.order : "seat";
+  $("pullBySeat").setAttribute("aria-pressed", String(order === "seat"));
+  $("pullByPhoto").setAttribute("aria-pressed", String(order === "photo"));
+  $("pullByPhoto").disabled = !layout;
+  $("pullByPhoto").title = layout ? "" : "這筆紀錄沒有照片上的排列";
+
+  const notes = [];
+  if (noRoster) notes.push(el("p", { class: "fine", textContent: `這台電腦還沒有學生名單，轉入時會用這 ${items.length} 個座號建立名單（雲端不存姓名，之後可以到「學生名單」補上）。` }));
+  if (skipped.length) notes.push(el("p", { class: "fine", textContent: `名單裡沒有座號 ${seatRanges(skipped)}，這些不會轉入（灰色）。` }));
+  $("pullNotes").replaceChildren(...notes);
+
+  const bySeat = new Map(items.map((x) => [x.s.seat, x]));
+  if (order === "seat") {
+    $("pullList").replaceChildren(el("table", { class: "review" },
+      el("thead", {}, el("tr", {}, ...["座號", "姓名", "照片上", "這天分數"].map((t, i) => el("th", { scope: "col", textContent: t, style: i === 3 ? "text-align:right" : "" })))),
+      el("tbody", {}, items.map((x) => el("tr", { class: x.skip ? "skip" : "" },
+        el("td", { class: "tagcell" }, el("span", { class: "tag", textContent: x.s.seat })),
+        el("td", { class: "nm" + (x.skip ? " off" : ""), textContent: x.skip ? "不在名單" : x.label }),
+        el("td", {}, el("span", { class: "cell st-" + x.s.status, style: "display:inline-block;cursor:default" }, boardValue(x.s))),
+        el("td", { class: "chg" + (!x.skip && x.after !== x.before ? "" : " same") },
+          x.skip ? "—" : x.after !== x.before ? `${signed(x.before)} → ${signed(x.after)}` : signed(x.after)))))));
+  } else {
+    const placed = new Set(layout.flat());
+    const extra = items.map((x) => x.s.seat).filter((seat) => !placed.has(seat));
+    const cols = extra.length ? [...layout, extra] : layout;
+    $("pullList").replaceChildren(el("div", { class: "photo-grid" }, cols.map((col) => el("div", { class: "photo-col" },
+      col.filter((seat) => bySeat.has(seat)).map((seat) => {
+        const x = bySeat.get(seat);
+        return el("div", { class: "pcell" + (x.skip ? " skip" : ""), title: x.label ? `${seat} ${x.label}` : `${seat} 不在名單` },
+          el("span", { class: "tag", textContent: seat }),
+          el("span", { class: "pv st-" + x.s.status }, boardValue(x.s),
+            !x.skip && x.before !== 0 && x.after !== x.before ? el("span", { class: "was", textContent: `原 ${signed(x.before)}` }) : null));
+      })))));
+  }
+  const btn = $("pullApply");
+  btn.disabled = !noRoster && n === 0;
+  btn.textContent = noRoster ? "建立名單並轉入" : n ? `轉入（${n} 位分數會改）` : "分數已經一樣";
+  show("pullArchive", !noRoster && n === 0);   // 不用轉入（例如就是這台電腦拍的），也可以刪掉雲端存檔
+}
+for (const [id, order] of [["pullBySeat", "seat"], ["pullByPhoto", "photo"]]) {
+  $(id).onclick = () => { pull.order = order; localStorage.setItem("bo-pull-order", order); renderPull(); };
+}
+// 「刪除雲端存檔」：只在雲端標註這天不能再轉入，資料不會真的刪掉；可以復原
+async function archiveDay(date) {
+  const { archivedAt } = await cloud("PUT", `/api/boards/${isoDate(date)}/archive`);
+  cloudDays.set(isoDate(date), { state: "archived", archivedAt, at: Date.now() });
+  if (view.mode === "day") renderImportRow();
+}
+async function unarchiveDay(date) {
+  await cloud("DELETE", `/api/boards/${isoDate(date)}/archive`);
+  forgetCloudDay(date);
+  if (view.mode === "day") renderImportRow();
+}
+const ARCHIVE_ASK = "刪除後每台電腦都不能再轉入這天（雲端資料不會真的刪掉；這天再拍黑板就又可以轉入）。";
+
+$("pullApply").onclick = async () => {
+  const date = pull.date, dkey = dk(date), board = pull.board;
+  const hadRoster = students.length > 0;
+  const undo = snapshot(dkey);
+  if (!hadRoster) addSeatsToRoster(board.seats.map((s) => s.seat));
+  const plan = planBoard(dkey, board.seats);
+  const n = plan.filter((x) => x.st && x.after !== x.before).length;
+  writePlan(dkey, plan);
+  save();
+  $("pullDialog").close();
+  render();
+  const done = `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。`;
+  // 轉入後問要不要刪除雲端存檔
+  let archived = false, note = "";
+  if (await ask(`${done}要刪除雲端這筆存檔嗎？${ARCHIVE_ASK}`, "確定刪除", true, "保留")) {
+    try { await archiveDay(date); archived = true; note = "雲端存檔已刪除，這天不能再轉入。"; }
+    catch (e) { note = `但雲端存檔沒有刪除（${netMsg(e)}）。`; }
+  }
+  toast(done + note, async () => {
+    restore(dkey, undo);
+    if (!hadRoster) students = [];
+    save();
+    render();
+    let msg = "已復原。";
+    if (archived) {
+      try { await unarchiveDay(date); msg = "已復原，雲端存檔也恢復了。"; }
+      catch (e) { msg = `已復原這台電腦的分數，但雲端存檔沒有恢復（${netMsg(e)}）。`; }
+    }
+    toast(msg);
+  });
+};
+$("pullArchive").onclick = async () => {
+  const date = pull.date;
+  $("pullDialog").close();
+  if (!(await ask(`要刪除雲端 ${fmtDay(date)} 的拍照結果存檔嗎？${ARCHIVE_ASK}`, "確定刪除", true))) return;
+  try { await archiveDay(date); }
+  catch (e) { return toast(`雲端存檔沒有刪除：${netMsg(e)}。`); }
+  toast(`已刪除雲端 ${fmtDay(date)} 的存檔，這天不能再轉入。`, async () => {
+    try { await unarchiveDay(date); toast("已恢復雲端存檔。"); }
+    catch (e) { toast(`雲端存檔沒有恢復：${netMsg(e)}。`); }
+  });
+};
+$("pullDialog").addEventListener("close", () => {
+  if (pull.photoUrl) { URL.revokeObjectURL(pull.photoUrl); pull.photoUrl = null; }
+  pull.board = null;
+});
+
+$("dayExcel").onclick = () => {
+  const d = view.day;
+  downloadXlsx(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`, [d]);
 };
 
 // ---------- 學生名單 ----------
@@ -1410,11 +1768,12 @@ $("resetBtn").onclick = async () => {
 };
 
 // ---------- 確認視窗、提示訊息 ----------
-function ask(text, okLabel = "確定", danger = false) {
+function ask(text, okLabel = "確定", danger = false, cancelLabel = "取消") {
   return new Promise((resolve) => {
     const dlg = $("askDialog");
     $("askText").textContent = text;
     $("askOk").textContent = okLabel;
+    $("askCancel").textContent = cancelLabel;
     $("askOk").className = danger ? "btn-danger" : "btn-solid";
     dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
     dlg.returnValue = "";
