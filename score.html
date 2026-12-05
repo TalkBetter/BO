@@ -420,7 +420,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
     <p class="day-note" id="dayNote"></p>
     <div class="import-row" id="importRow" hidden>
       <button type="button" class="btn-import" id="pullDay" aria-describedby="pullNote" title="把任何一台電腦拍的這一天黑板，轉入這台電腦">轉入拍照結果</button>
-      <span class="fine" id="pullNote">（保留5日）</span>
+      <span class="fine" id="pullNote">（保留3日）</span>
     </div>
 
     <div id="scorePane"><div id="strips" class="strips"></div></div>
@@ -451,7 +451,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 
     <section id="scanWorking" class="working" aria-live="polite">
       <div class="chalkline" aria-hidden="true"></div>
-      <p>三個模型辨識中… <span id="elapsed">0</span> 秒（大約 15 秒），辨識完會直接寫入。</p>
+      <p>三個模型辨識中… <span id="elapsed">0</span> 秒（大約 50 秒），辨識完會直接寫入。</p>
     </section>
 
     <section id="scanError" class="alert" role="alert" hidden>
@@ -525,7 +525,6 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
     </div>
   </div>
   <div class="sheet-foot">
-    <button type="button" class="link left" id="pullArchive" hidden>刪除雲端存檔</button>
     <button type="button" class="btn-quiet" data-close>取消</button>
     <button type="button" class="btn-solid" id="pullApply"></button>
   </div>
@@ -1289,7 +1288,7 @@ function renderScan() {
   if (job.syncError && job.dirty) {
     notes.push(el("div", { class: "alert" }, el("p", { textContent: `改過的分數沒有更新到雲端（${job.syncError}），關閉這個畫面時會再試一次。這台電腦已經改好。` })));
   } else if (job.cloud?.saved) {
-    notes.push(el("p", { class: "fine", textContent: `已存到雲端（覆蓋這天原本的紀錄）。${canPull(job.date) ? `其他電腦在這天的明細按「轉入拍照結果」就能拿到（保留${PULL_DAYS}日）。` : `這天已超過 ${PULL_DAYS} 日，其他電腦不能轉入。`}${job.rev ? (job.dirty ? "修改更新中…" : "修改也已更新到雲端。") : ""}` }));
+    notes.push(el("p", { class: "fine", textContent: `已存到雲端（覆蓋這天原本的紀錄）。${canPull(job.date, [isoDate(job.date)]) ? `其他電腦在這天的明細按「轉入拍照結果」就能拿到（保留最近 ${PULL_DAYS} 天的拍照結果）。` : `這天不在最近 ${PULL_DAYS} 天的拍照結果裡，其他電腦不能轉入。`}${job.rev ? (job.dirty ? "修改更新中…" : "修改也已更新到雲端。") : ""}` }));
   } else if (job.cloud) {
     notes.push(el("div", { class: "alert" }, el("p", { textContent: `雲端沒有存到：${job.cloud.error}。這台電腦的分數已經寫入。` })));
   }
@@ -1436,10 +1435,26 @@ $("scanDialog").addEventListener("close", async () => {
 });
 
 // ---------- 轉入拍照結果（一次一天：現在看的這一天） ----------
-// 保留5日：今天往前推 5 日以前的日子不能轉入（雲端不刪，限制在這裡）；今天以後的日子（先記到明天之類）可以
-const PULL_DAYS = 5;
-const pullFrom = () => addDays(today(), -PULL_DAYS);
-const canPull = (d) => d >= pullFrom();
+// 保留3日：雲端最近 3 天有拍照結果的日子（含今天）可以轉入，更早的不行（雲端不刪，限制在這裡）。
+// 沒拍的日子不算：例如週一時，週末沒拍，就是週一、上週五、上週四。今天以後的日子（先記到明天之類）都可以
+const PULL_DAYS = 3;
+const cloudDates = { list: null, at: 0, pending: null };   // 雲端有拍照結果的日子（"2026-12-03"…），1 分鐘內不重問
+function loadCloudDates() {
+  cloudDates.pending ||= (async () => {
+    try { const { boards } = await cloud("GET", "/api/boards"); cloudDates.list = boards.map((b) => b.date); }
+    catch { /* 連不到：沿用上一次的，1 分鐘後再問 */ }
+    cloudDates.at = Date.now();
+    cloudDates.pending = null;
+  })();
+  return cloudDates.pending;
+}
+/** 這天能不能轉入。extra：還沒算進清單的日子（例如剛拍的） */
+function canPull(d, extra = []) {
+  const iso = isoDate(d), t = isoDate(today());
+  if (iso > t) return true;
+  const recent = [...new Set([...(cloudDates.list || []), ...extra])].filter((x) => x <= t).sort().slice(-PULL_DAYS);
+  return recent.includes(iso);
+}
 /** 座號清單寫成區間：[4,5,6,7,9] → 「4–7、9」 */
 function seatRanges(list) {
   const a = [...new Set(list)].sort((x, y) => x - y), out = [];
@@ -1452,8 +1467,9 @@ function seatRanges(list) {
   return out.join("、");
 }
 const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-// 這台電腦已經有的雲端結果：自己拍的（含拍完後改的）和已經轉入的。記下每一版的分數，
-// 雲端還是其中一版，就不出現「轉入拍照結果」（不用把自己的照片再轉一次）
+// 這台電腦自己拍的雲端結果（含拍完後改的）：記下每一版的分數，雲端還是其中一版，
+// 就不出現「轉入拍照結果」（就是自己的照片，拍完已經寫入）。別台電腦轉入後按鈕還在，可以再轉
+
 const SEEN_KEY = `${FILE}-cloud-seen`;
 let seenBoards = load(SEEN_KEY, {}, isObj);   // "2026-12-03" → [分數指紋, …]
 const boardPrint = (seats) => JSON.stringify([...seats].sort((a, b) => a.seat - b.seat).map((s) => [s.seat, s.value ?? null, s.status === "missing" ? 1 : 0]));
@@ -1461,7 +1477,7 @@ const boardPrint = (seats) => JSON.stringify([...seats].sort((a, b) => a.seat - 
 function setSeen(date, list) {
   const iso = isoDate(date), old = seenBoards[iso] || null;
   if (list?.length) seenBoards[iso] = list.slice(-8); else delete seenBoards[iso];
-  const from = isoDate(addDays(pullFrom(), -30));
+  const from = isoDate(addDays(today(), -60));
   for (const k of Object.keys(seenBoards)) if (k < from || !Array.isArray(seenBoards[k])) delete seenBoards[k];
   localStorage.setItem(SEEN_KEY, JSON.stringify(seenBoards));
   return old;
@@ -1470,13 +1486,11 @@ function setSeen(date, list) {
 function clearSeen() { seenBoards = {}; localStorage.setItem(SEEN_KEY, "{}"); }
 const addSeen = (date, ...seatLists) => setSeen(date, [...(seenBoards[isoDate(date)] || []), ...seatLists.map(boardPrint)]);
 const isSeen = (date, seats) => (seenBoards[isoDate(date)] || []).includes(boardPrint(seats));
-/** 轉入會不會改到這台電腦的分數（還沒有名單時，轉入會建立名單，也算） */
-const pullChanges = (date, seats) => students.length === 0 ? seats.length > 0 : planBoard(dk(date), seats).some((p) => p.st && p.after !== p.before);
 
 // 雲端有沒有這天的拍照結果：進到某天時問一次（1 分鐘內不重問）
 const CLOUD_TTL = 60000;
 const cloudDays = new Map();   // "2026-12-03" → { state: loading|yes|no|archived|error, board, at }
-const forgetCloudDay = (d) => cloudDays.delete(isoDate(d));
+const forgetCloudDay = (d) => { cloudDays.delete(isoDate(d)); cloudDates.at = 0; };   // 拍照、修改、復原後：這天和日子清單都重問
 async function checkCloudDay(d) {
   const iso = isoDate(d), old = cloudDays.get(iso);
   // 重問時保留上一次的答案（按鈕不會一直閃成「檢查中」），第一次問才顯示檢查中
@@ -1494,16 +1508,17 @@ async function checkCloudDay(d) {
   cloudDays.set(iso, next);
   if (view.mode === "day" && isoDate(view.day) === iso) renderImportRow();   // 已經換到別天就不動畫面
 }
-// 要能轉才出現：保留5日內、雲端有這天的拍照結果（沒刪除存檔）、不是這台電腦自己拍的或已經轉入的、轉入後分數會變
+// 保留3日內、雲端有這天的拍照結果、不是這台電腦自己拍的，才出現（轉入後還在，可以再轉一次）
 function renderImportRow() {
   const d = view.day;
+  if (!cloudDates.pending && Date.now() - cloudDates.at > CLOUD_TTL) loadCloudDates().then(() => { if (view.mode === "day") renderImportRow(); });
   let c = null;
-  if (canPull(d)) {
+  if (cloudDates.list && canPull(d)) {
     c = cloudDays.get(isoDate(d));
     if (!c || (!c.pending && Date.now() - c.at > CLOUD_TTL)) { checkCloudDay(d); c = cloudDays.get(isoDate(d)); }
   }
   const seats = c?.state === "yes" ? c.board?.seats : null;
-  const on = !!seats?.length && !isSeen(d, seats) && pullChanges(d, seats);
+  const on = !!seats?.length && !isSeen(d, seats);
   show("importRow", on);
   if (!on) return;
   const when = new Date(c.board.updatedAt);
@@ -1520,7 +1535,7 @@ $("pullDay").onclick = async () => {
   try {
     const { board, archivedAt } = await cloud("GET", `/api/boards/${iso}`);
     cloudDays.set(iso, { state: board ? "yes" : archivedAt ? "archived" : "no", board, at: Date.now() });
-    if (!board) return toast(archivedAt ? `${fmtDay(date)} 的雲端存檔已刪除，不能再轉入。` : `雲端沒有 ${fmtDay(date)} 的拍照結果。`);
+    if (!board) return toast(`雲端沒有 ${fmtDay(date)} 的拍照結果。`);
     openPull(date, board);
   } catch (e) {
     toast(`讀不到拍照結果：${netMsg(e)}。`);
@@ -1626,9 +1641,7 @@ function renderPull() {
       })))));
   }
   const btn = $("pullApply");
-  btn.disabled = !noRoster && n === 0 && !pull.edited.size;
-  btn.textContent = noRoster ? "建立名單並轉入" : n ? `轉入（${n} 位分數會改）` : pull.edited.size ? "轉入（只改雲端）" : "分數已經一樣";
-  show("pullArchive", !noRoster && n === 0 && !pull.edited.size);   // 不用轉入（例如就是這台電腦拍的），也可以刪掉雲端存檔
+  btn.textContent = noRoster ? "建立名單並轉入" : n ? `轉入（${n} 位分數會改）` : pull.edited.size ? "轉入（只改雲端）" : "轉入（分數已經一樣）";
 }
 
 // 在轉入畫面改一格：用同一個修改視窗，改的是還沒轉入的那份
@@ -1656,19 +1669,6 @@ function savePullCell(seat, v) {
 for (const [id, order] of [["pullBySeat", "seat"], ["pullByPhoto", "photo"]]) {
   $(id).onclick = () => { pull.order = order; localStorage.setItem("bo-pull-order", order); renderPull(); };
 }
-// 「刪除雲端存檔」：只在雲端標註這天不能再轉入，資料不會真的刪掉；可以復原
-async function archiveDay(date) {
-  const { archivedAt } = await cloud("PUT", `/api/boards/${isoDate(date)}/archive`);
-  cloudDays.set(isoDate(date), { state: "archived", archivedAt, at: Date.now() });
-  if (view.mode === "day") renderImportRow();
-}
-async function unarchiveDay(date) {
-  await cloud("DELETE", `/api/boards/${isoDate(date)}/archive`);
-  forgetCloudDay(date);
-  if (view.mode === "day") renderImportRow();
-}
-const archiveAsk = (date) => `刪除雲端 ${fmtDay(date)} 的拍照結果存檔嗎？`;
-
 $("pullApply").onclick = async () => {
   const date = pull.date, dkey = dk(date), board = pull.board;
   const hadRoster = students.length > 0;
@@ -1679,7 +1679,6 @@ $("pullApply").onclick = async () => {
   writePlan(dkey, plan);
   save();
   const edited = pull.edited.size, orig = pull.orig;
-  const prevSeen = addSeen(date, orig.seats, board.seats);   // 已經轉入：這天不再出現「轉入拍照結果」
   $("pullDialog").close();
   render();
   let done = n ? `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。` : `${fmtDay(date)} 這台電腦的分數不用改。`;
@@ -1694,38 +1693,18 @@ $("pullApply").onclick = async () => {
     forgetCloudDay(date);
     if (view.mode === "day") renderImportRow();
   }
-  // 轉入後問要不要刪除雲端存檔
-  let archived = false, note = "";
-  if (await ask(archiveAsk(date), "確定刪除", true, "保留")) {
-    try { await archiveDay(date); archived = true; note = "雲端存檔已刪除，這天不能再轉入。"; }
-    catch (e) { note = `但雲端存檔沒有刪除（${netMsg(e)}）。`; }
-  }
-  toast(done + note, async () => {
+  toast(done, async () => {
     restore(dkey, undo);
     if (!hadRoster) students = [];
     save();
-    setSeen(date, prevSeen);
     render();
     let msg = "已復原。";
     try {
-      if (fixed) await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: orig.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
-      if (archived) await unarchiveDay(date);
-      if (fixed || archived) msg = "已復原，雲端也放回原本的拍照結果。";
+      if (fixed) { await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: orig.seats.map(({ seat, value, status }) => ({ seat, value, status })) }); msg = "已復原，雲端也放回原本的拍照結果。"; }
     } catch (e) { msg = `已復原這台電腦的分數，但雲端沒有改回來（${netMsg(e)}）。`; }
     forgetCloudDay(date);
     if (view.mode === "day") renderImportRow();
     toast(msg);
-  });
-};
-$("pullArchive").onclick = async () => {
-  const date = pull.date;
-  $("pullDialog").close();
-  if (!(await ask(archiveAsk(date), "確定刪除", true))) return;
-  try { await archiveDay(date); }
-  catch (e) { return toast(`雲端存檔沒有刪除：${netMsg(e)}。`); }
-  toast(`已刪除雲端 ${fmtDay(date)} 的存檔，這天不能再轉入。`, async () => {
-    try { await unarchiveDay(date); toast("已恢復雲端存檔。"); }
-    catch (e) { toast(`雲端存檔沒有恢復：${netMsg(e)}。`); }
   });
 };
 $("pullDialog").addEventListener("close", () => {
