@@ -154,8 +154,6 @@ input[type="text"], input[type="number"], input[type="password"], textarea, sele
 }
 .btn-import:hover { background: #f6e08a; }
 .btn-import:disabled { background: none; color: var(--chalk-dim); border: 2px dashed rgba(238,240,234,.35); box-shadow: none; cursor: default; }
-.empty { border-left: 4px solid var(--yellow); padding: 4px 0 4px 12px; margin: 10px 0 18px; }
-.empty p { margin: 0 0 8px; }
 
 /* 座號紙條：每一列左邊是一格粉紅紙，整欄接起來就是黑板上那條紙條。
    分數緊貼在座號右邊（跟黑板上一樣），是整列最醒目的東西；姓名次之；＋ − 只是安靜的符號。 */
@@ -420,14 +418,9 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
       </div>
     </div>
     <p class="day-note" id="dayNote"></p>
-    <div class="import-row">
+    <div class="import-row" id="importRow" hidden>
       <button type="button" class="btn-import" id="pullDay" aria-describedby="pullNote" title="把任何一台電腦拍的這一天黑板，轉入這台電腦">轉入拍照結果</button>
       <span class="fine" id="pullNote">（保留5日）</span>
-    </div>
-
-    <div id="dayEmpty" class="empty" hidden>
-      <p>還沒有學生名單。可以先輸入名單；或直接拍黑板、按「轉入拍照結果」，用黑板上的座號建立名單。</p>
-      <button type="button" class="btn-quiet" id="emptyRoster">輸入學生名單</button>
     </div>
 
     <div id="scorePane"><div id="strips" class="strips"></div></div>
@@ -916,7 +909,6 @@ function renderDay() {
   const day = scores[key] || {};
   const vals = r.map((s) => num(day[s.key]));
   const up = vals.filter((v) => v > 0).length, down = vals.filter((v) => v < 0).length;
-  show("dayEmpty", r.length === 0);
   $("dayNote").textContent = r.length === 0 ? "" : (up || down)
     ? `${up} 人加分、${down} 人扣分，全班合計 ${signed(vals.reduce((a, b) => a + b, 0))}。點分數可以直接輸入。`
     : "這天還沒有紀錄。按 ＋ − 記分，或按下方「拍黑板辨識」一次記好。";
@@ -986,7 +978,6 @@ $("prevDay").onclick = () => goDay(addDays(view.day, -1));
 $("nextDay").onclick = () => goDay(addDays(view.day, 1));
 $("tabScore").onclick = () => { view.tab = "score"; renderDay(); };
 $("tabChart").onclick = () => { view.tab = "chart"; renderDay(); };
-$("emptyRoster").onclick = () => openRoster();
 
 // ---------- 長條圖：每位學生一列，座號、姓名、長條、數字 ----------
 function renderBars(box, items, emptyText) {
@@ -1237,6 +1228,7 @@ async function recognize() {
     job.before = new Map(roster().map((s) => [s.key, num(scores[job.dkey]?.[s.key])]));
     job.result = writePlan(job.dkey, planBoard(job.dkey, job.seats));
     save();
+    if (job.cloud?.saved) job.prevSeen = addSeen(job.date, job.seats);   // 自己拍的，這天不出現「轉入拍照結果」
     render();
     renderScan();
   } catch (err) {
@@ -1354,7 +1346,9 @@ function syncBoard(job) {
   job.sync = (job.sync || Promise.resolve()).then(async () => {
     if (job.undone) return;
     try {
-      await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats: job.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
+      const seats = job.seats.map(({ seat, value, status }) => ({ seat, value, status }));
+      addSeen(job.date, seats);
+      await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats });
       if (job.rev === rev) { job.dirty = false; job.syncError = null; }
       forgetCloudDay(job.date);
     } catch (e) {
@@ -1419,6 +1413,7 @@ $("scanUndo").onclick = async () => {
       // 連照片和照片排列一起放回上一筆
       if (prev?.seats?.length) await cloud("PUT", `/api/boards/${isoDate(job.date)}`, { seats: prev.seats, photo: prev.photo ?? null, layout: prev.layout ?? null, archivedAt: prev.archivedAt ?? null });
       else await cloud("DELETE", `/api/boards/${isoDate(job.date)}`);
+      setSeen(job.date, job.prevSeen);
       forgetCloudDay(job.date);
       if (view.mode === "day") renderImportRow();
     } catch (e) {
@@ -1457,7 +1452,28 @@ function seatRanges(list) {
   return out.join("、");
 }
 const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-// 雲端有沒有這天的拍照結果：進到某天時問一次（1 分鐘內不重問）；沒有就不能按
+// 這台電腦已經有的雲端結果：自己拍的（含拍完後改的）和已經轉入的。記下每一版的分數，
+// 雲端還是其中一版，就不出現「轉入拍照結果」（不用把自己的照片再轉一次）
+const SEEN_KEY = `${FILE}-cloud-seen`;
+let seenBoards = load(SEEN_KEY, {}, isObj);   // "2026-12-03" → [分數指紋, …]
+const boardPrint = (seats) => JSON.stringify([...seats].sort((a, b) => a.seat - b.seat).map((s) => [s.seat, s.value ?? null, s.status === "missing" ? 1 : 0]));
+/** 改這天記下的版本（list 為 null 就清掉），回傳原本的，復原時放回去 */
+function setSeen(date, list) {
+  const iso = isoDate(date), old = seenBoards[iso] || null;
+  if (list?.length) seenBoards[iso] = list.slice(-8); else delete seenBoards[iso];
+  const from = isoDate(addDays(pullFrom(), -30));
+  for (const k of Object.keys(seenBoards)) if (k < from || !Array.isArray(seenBoards[k])) delete seenBoards[k];
+  localStorage.setItem(SEEN_KEY, JSON.stringify(seenBoards));
+  return old;
+}
+// 這台電腦的資料整個換掉（匯入、全部清除）或名單多了座號（之前跳過的座號現在轉得進來）：全部忘掉，按鈕依分數重新判斷
+function clearSeen() { seenBoards = {}; localStorage.setItem(SEEN_KEY, "{}"); }
+const addSeen = (date, ...seatLists) => setSeen(date, [...(seenBoards[isoDate(date)] || []), ...seatLists.map(boardPrint)]);
+const isSeen = (date, seats) => (seenBoards[isoDate(date)] || []).includes(boardPrint(seats));
+/** 轉入會不會改到這台電腦的分數（還沒有名單時，轉入會建立名單，也算） */
+const pullChanges = (date, seats) => students.length === 0 ? seats.length > 0 : planBoard(dk(date), seats).some((p) => p.st && p.after !== p.before);
+
+// 雲端有沒有這天的拍照結果：進到某天時問一次（1 分鐘內不重問）
 const CLOUD_TTL = 60000;
 const cloudDays = new Map();   // "2026-12-03" → { state: loading|yes|no|archived|error, board, at }
 const forgetCloudDay = (d) => cloudDays.delete(isoDate(d));
@@ -1478,24 +1494,21 @@ async function checkCloudDay(d) {
   cloudDays.set(iso, next);
   if (view.mode === "day" && isoDate(view.day) === iso) renderImportRow();   // 已經換到別天就不動畫面
 }
+// 要能轉才出現：保留5日內、雲端有這天的拍照結果（沒刪除存檔）、不是這台電腦自己拍的或已經轉入的、轉入後分數會變
 function renderImportRow() {
-  const d = view.day, btn = $("pullDay"), note = $("pullNote");
-  if (!canPull(d)) {
-    btn.disabled = true;
-    note.textContent = `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(pullFrom())} 起的日子）`;
-    return;
+  const d = view.day;
+  let c = null;
+  if (canPull(d)) {
+    c = cloudDays.get(isoDate(d));
+    if (!c || (!c.pending && Date.now() - c.at > CLOUD_TTL)) { checkCloudDay(d); c = cloudDays.get(isoDate(d)); }
   }
-  let c = cloudDays.get(isoDate(d));
-  if (!c || (!c.pending && Date.now() - c.at > CLOUD_TTL)) { checkCloudDay(d); c = cloudDays.get(isoDate(d)); }
-  const when = c.board ? new Date(c.board.updatedAt) : null;
-  btn.disabled = c.state === "loading" || c.state === "no" || c.state === "archived";
-  note.textContent = {
-    loading: `（保留${PULL_DAYS}日：檢查雲端…）`,
-    yes: when && `（保留${PULL_DAYS}日：${fmtShort(when)} ${hhmm(when)}${c.board?.source === "edit" ? "修改" : "拍照"}）`,
-    no: `（保留${PULL_DAYS}日：雲端沒有這天的拍照結果）`,
-    archived: `（保留${PULL_DAYS}日：雲端存檔已刪除，不能再轉入）`,
-    error: `（保留${PULL_DAYS}日：連不到雲端，可以按按看）`,
-  }[c.state];
+  const seats = c?.state === "yes" ? c.board?.seats : null;
+  const on = !!seats?.length && !isSeen(d, seats) && pullChanges(d, seats);
+  show("importRow", on);
+  if (!on) return;
+  const when = new Date(c.board.updatedAt);
+  if ($("pullDay").textContent === "轉入拍照結果") $("pullDay").disabled = false;   // 讀取中的不動
+  $("pullNote").textContent = `（保留${PULL_DAYS}日：${fmtShort(when)} ${hhmm(when)}${c.board.source === "edit" ? "修改" : "拍照"}）`;
 }
 
 const pull = { date: null, board: null, order: localStorage.getItem("bo-pull-order") || "photo", photoUrl: null };
@@ -1666,6 +1679,7 @@ $("pullApply").onclick = async () => {
   writePlan(dkey, plan);
   save();
   const edited = pull.edited.size, orig = pull.orig;
+  const prevSeen = addSeen(date, orig.seats, board.seats);   // 已經轉入：這天不再出現「轉入拍照結果」
   $("pullDialog").close();
   render();
   let done = n ? `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。` : `${fmtDay(date)} 這台電腦的分數不用改。`;
@@ -1690,6 +1704,7 @@ $("pullApply").onclick = async () => {
     restore(dkey, undo);
     if (!hadRoster) students = [];
     save();
+    setSeen(date, prevSeen);
     render();
     let msg = "已復原。";
     try {
@@ -1750,6 +1765,7 @@ $("fillBtn").onclick = () => {
 $("rosterSave").onclick = async () => {
   const old = students.slice();
   const next = rosterLines();
+  const seatsBefore = new Set(roster().map((s) => s.seat));
   // 新的每一行對到舊名單的哪一位：完全相同的字 → 同一人；同一行換了名字 → 改名。分數跟著人走。
   const from = new Array(next.length).fill(-1), used = new Set();
   next.forEach((n, j) => {
@@ -1777,6 +1793,7 @@ $("rosterSave").onclick = async () => {
   from.forEach((i, j) => { if (i !== -1) rename.set(old[i], next[j]); });
   groups = groups.map((g) => g.filter((n) => rename.has(n)).map((n) => rename.get(n)));
   students = next;
+  if (roster().some((s) => !seatsBefore.has(s.seat))) clearSeen();   // 只改姓名不算
   save();
   $("rosterDialog").close();
   render();
@@ -1806,6 +1823,7 @@ $("importInput").addEventListener("change", async (e) => {
   const g = Array.isArray(data.groups) ? data.groups.filter(Array.isArray).map((x) => x.map(String)) : [];
   if (!(await ask(`匯入 ${s.length} 位學生、${Object.keys(sc).length} 天的紀錄？目前這台裝置上的資料會被取代。`, "匯入"))) return;
   students = s; scores = sc; groups = g;
+  clearSeen();
   save();
   $("dataDialog").close();
   render();
@@ -1814,6 +1832,7 @@ $("importInput").addEventListener("change", async (e) => {
 $("resetBtn").onclick = async () => {
   if (!(await ask("清除這台裝置上的學生名單和分數？雲端的黑板紀錄不會被刪。清除前建議先匯出備份，這個動作不能復原。", "全部清除", true))) return;
   students = []; scores = {}; groups = [];
+  clearSeen();
   save();
   $("dataDialog").close();
   render();
