@@ -321,7 +321,9 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 .photo-col { min-width: 0; }
 .pcell { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 42px; border-bottom: 1px solid var(--line); }
 .pcell .tag { font-size: 19px; height: 42px; }
-.pcell .pv { font-family: var(--num); font-size: 21px; font-weight: 700; white-space: nowrap; }
+.pcell .pv { font-family: var(--num); font-size: 21px; font-weight: 700; white-space: nowrap; justify-self: start; text-align: left;
+  background: none; border: 2px solid transparent; border-radius: 6px; padding: 2px 6px; margin-left: -6px; min-height: 40px; cursor: pointer; }
+.pcell .pv:hover { border-color: var(--line); }
 .pcell .pv .blank { font-family: var(--text); font-size: 13px; font-weight: 400; color: var(--chalk-dim); }
 .pcell .was { display: block; font-family: var(--num); font-size: 12px; font-weight: 400; color: var(--chalk-dim); text-decoration: none; line-height: 1.1; }
 .pcell.skip { opacity: .5; }
@@ -1361,9 +1363,11 @@ function syncBoard(job) {
 
 // 修改辨識到的一格：改了馬上覆蓋那位學生的分數
 let cellIdx = null;
+let cellCtx = null;   // 從哪裡打開修改視窗：{ kind: "scan" } 或 { kind: "pull", seat }
 function openCell(i) {
   const s = scan.seats[i];
   cellIdx = i;
+  cellCtx = { kind: "scan" };
   const st = seatMap().get(s.seat);
   $("cellTitle").textContent = `座號 ${s.seat}${st ? " " + st.label : ""}：${STATUS_TEXT[s.status]}`;
   const fmtVote = (v) => (v === null ? "沒寫" : v === "?" ? "讀不出" : signed(v));
@@ -1375,9 +1379,13 @@ function openCell(i) {
   $("cellInput").select();
 }
 $("cellDialog").addEventListener("close", () => {
-  if ($("cellDialog").returnValue !== "save" || cellIdx === null || !scan) return;
+  const ctx = cellCtx;
+  cellCtx = null;
+  if ($("cellDialog").returnValue !== "save") return;
   const v = parsePoints($("cellInput").value);
   if (v === undefined) return toast("看不懂這個分數，請輸入像 +4 或 -2 的數字，沒寫字就留空。");
+  if (ctx?.kind === "pull") { if (pull.board) savePullCell(ctx.seat, v); return; }
+  if (cellIdx === null || !scan) return;
   const s = scan.seats[cellIdx];
   s.value = v;
   s.status = "edited";
@@ -1507,12 +1515,14 @@ $("pullDay").onclick = async () => {
 
 function openPull(date, board) {
   pull.date = date;
-  pull.board = board;
+  pull.orig = board;
+  pull.board = { ...board, seats: board.seats.map((s) => ({ ...s })) };   // 老師在這裡改的分數只改這份，按「轉入」才寫入
+  pull.edited = new Set();
   const when = new Date(board.updatedAt);
   $("pullTitle").textContent = `轉入拍照結果：${fmtDay(date)}`;
-  $("pullMeta").textContent = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}，${board.seats.length} 個座號。請對照照片看一眼，再按下方「轉入」。`;
+  $("pullMeta").textContent = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}，${board.seats.length} 個座號。請對照照片看一眼，看錯的點分數修改，再按下方「轉入」。`;
   $("pullPhoto").classList.remove("zoomed");
-  loadPullPhoto(date, board);
+  loadPullPhoto(date, pull.board);
   renderPull();
   $("pullDialog").returnValue = "";
   $("pullDialog").showModal();
@@ -1571,7 +1581,9 @@ function renderPull() {
   const notes = [];
   if (noRoster) notes.push(el("p", { class: "fine", textContent: `這台電腦還沒有學生名單，轉入時會用這 ${items.length} 個座號建立名單（雲端不存姓名，之後可以到「學生名單」補上）。` }));
   if (skipped.length) notes.push(el("p", { class: "fine", textContent: `名單裡沒有座號 ${seatRanges(skipped)}，這些不會轉入（灰色）。` }));
+  if (pull.edited.size) notes.push(el("p", { class: "fine", textContent: `改過 ${pull.edited.size} 格（藍色）。按「轉入」時，雲端的拍照結果也會一起改正，其他電腦轉入的也是改過的。` }));
   $("pullNotes").replaceChildren(...notes);
+  const label = (x) => `座號 ${x.s.seat}${x.label ? " " + x.label : ""}，照片上 ${x.s.value === null ? "沒寫" : signed(x.s.value)}，點一下修改`;
 
   const bySeat = new Map(items.map((x) => [x.s.seat, x]));
   if (order === "seat") {
@@ -1580,7 +1592,7 @@ function renderPull() {
       el("tbody", {}, items.map((x) => el("tr", { class: x.skip ? "skip" : "" },
         el("td", { class: "tagcell" }, el("span", { class: "tag", textContent: x.s.seat })),
         el("td", { class: "nm" + (x.skip ? " off" : ""), textContent: x.skip ? "不在名單" : x.label }),
-        el("td", {}, el("span", { class: "cell st-" + x.s.status, style: "display:inline-block;cursor:default" }, boardValue(x.s))),
+        el("td", {}, el("button", { type: "button", class: "cell st-" + x.s.status, "data-seat": x.s.seat, "aria-label": label(x), onclick: () => openPullCell(x.s.seat) }, boardValue(x.s))),
         el("td", { class: "chg" + (!x.skip && x.after !== x.before ? "" : " same") },
           x.skip ? "—" : x.after !== x.before ? `${signed(x.before)} → ${signed(x.after)}` : signed(x.after)))))));
   } else {
@@ -1592,14 +1604,37 @@ function renderPull() {
         const x = bySeat.get(seat);
         return el("div", { class: "pcell" + (x.skip ? " skip" : ""), title: x.label ? `${seat} ${x.label}` : `${seat} 不在名單` },
           el("span", { class: "tag", textContent: seat }),
-          el("span", { class: "pv st-" + x.s.status }, boardValue(x.s),
+          el("button", { type: "button", class: "pv st-" + x.s.status, "data-seat": seat, "aria-label": label(x), onclick: () => openPullCell(seat) }, boardValue(x.s),
             !x.skip && x.before !== 0 && x.after !== x.before ? el("span", { class: "was", textContent: `原 ${signed(x.before)}` }) : null));
       })))));
   }
   const btn = $("pullApply");
-  btn.disabled = !noRoster && n === 0;
-  btn.textContent = noRoster ? "建立名單並轉入" : n ? `轉入（${n} 位分數會改）` : "分數已經一樣";
-  show("pullArchive", !noRoster && n === 0);   // 不用轉入（例如就是這台電腦拍的），也可以刪掉雲端存檔
+  btn.disabled = !noRoster && n === 0 && !pull.edited.size;
+  btn.textContent = noRoster ? "建立名單並轉入" : n ? `轉入（${n} 位分數會改）` : pull.edited.size ? "轉入（只改雲端）" : "分數已經一樣";
+  show("pullArchive", !noRoster && n === 0 && !pull.edited.size);   // 不用轉入（例如就是這台電腦拍的），也可以刪掉雲端存檔
+}
+
+// 在轉入畫面改一格：用同一個修改視窗，改的是還沒轉入的那份
+function openPullCell(seat) {
+  const s = pull.board.seats.find((x) => x.seat === seat);
+  const o = pull.orig.seats.find((x) => x.seat === seat);
+  const st = seatMap().get(seat);
+  cellCtx = { kind: "pull", seat };
+  $("cellTitle").textContent = `座號 ${seat}${st ? " " + st.label : ""}：${STATUS_TEXT[s.status] || ""}`;
+  $("cellVotes").replaceChildren(el("li", {}, el("span", { textContent: "辨識結果" }),
+    el("b", { textContent: o.value === null ? (o.status === "missing" ? "讀不出" : "沒寫") : signed(o.value) })));
+  $("cellInput").value = s.value === null ? "" : signed(s.value).replace(MINUS, "-");
+  $("cellDialog").returnValue = "";
+  $("cellDialog").showModal();
+  $("cellInput").select();
+}
+function savePullCell(seat, v) {
+  const s = pull.board.seats.find((x) => x.seat === seat);
+  const o = pull.orig.seats.find((x) => x.seat === seat);
+  if (v === o.value && !(v === null && o.status === "missing")) { s.value = o.value; s.status = o.status; pull.edited.delete(seat); }   // 改回原本的
+  else { s.value = v; s.status = "edited"; pull.edited.add(seat); }
+  renderPull();
+  document.querySelector(`#pullList [data-seat="${seat}"]`)?.focus();
 }
 for (const [id, order] of [["pullBySeat", "seat"], ["pullByPhoto", "photo"]]) {
   $(id).onclick = () => { pull.order = order; localStorage.setItem("bo-pull-order", order); renderPull(); };
@@ -1615,7 +1650,7 @@ async function unarchiveDay(date) {
   forgetCloudDay(date);
   if (view.mode === "day") renderImportRow();
 }
-const ARCHIVE_ASK = "刪除後每台電腦都不能再轉入這天（雲端資料不會真的刪掉；這天再拍黑板就又可以轉入）。";
+const archiveAsk = (date) => `刪除雲端 ${fmtDay(date)} 的拍照結果存檔嗎？`;
 
 $("pullApply").onclick = async () => {
   const date = pull.date, dkey = dk(date), board = pull.board;
@@ -1626,12 +1661,24 @@ $("pullApply").onclick = async () => {
   const n = plan.filter((x) => x.st && x.after !== x.before).length;
   writePlan(dkey, plan);
   save();
+  const edited = pull.edited.size, orig = pull.orig;
   $("pullDialog").close();
   render();
-  const done = `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。`;
+  let done = n ? `已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。` : `${fmtDay(date)} 這台電腦的分數不用改。`;
+  // 老師在轉入畫面改過的格子，也改正雲端那一筆（照片、排列不動）
+  let fixed = false;
+  if (edited) {
+    try {
+      await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: board.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
+      fixed = true;
+      done += `改過的 ${edited} 格也已更新到雲端。`;
+    } catch (e) { done += `但改過的 ${edited} 格沒有更新到雲端（${netMsg(e)}）。`; }
+    forgetCloudDay(date);
+    if (view.mode === "day") renderImportRow();
+  }
   // 轉入後問要不要刪除雲端存檔
   let archived = false, note = "";
-  if (await ask(`${done}要刪除雲端這筆存檔嗎？${ARCHIVE_ASK}`, "確定刪除", true, "保留")) {
+  if (await ask(archiveAsk(date), "確定刪除", true, "保留")) {
     try { await archiveDay(date); archived = true; note = "雲端存檔已刪除，這天不能再轉入。"; }
     catch (e) { note = `但雲端存檔沒有刪除（${netMsg(e)}）。`; }
   }
@@ -1641,17 +1688,20 @@ $("pullApply").onclick = async () => {
     save();
     render();
     let msg = "已復原。";
-    if (archived) {
-      try { await unarchiveDay(date); msg = "已復原，雲端存檔也恢復了。"; }
-      catch (e) { msg = `已復原這台電腦的分數，但雲端存檔沒有恢復（${netMsg(e)}）。`; }
-    }
+    try {
+      if (fixed) await cloud("PUT", `/api/boards/${isoDate(date)}`, { seats: orig.seats.map(({ seat, value, status }) => ({ seat, value, status })) });
+      if (archived) await unarchiveDay(date);
+      if (fixed || archived) msg = "已復原，雲端也放回原本的拍照結果。";
+    } catch (e) { msg = `已復原這台電腦的分數，但雲端沒有改回來（${netMsg(e)}）。`; }
+    forgetCloudDay(date);
+    if (view.mode === "day") renderImportRow();
     toast(msg);
   });
 };
 $("pullArchive").onclick = async () => {
   const date = pull.date;
   $("pullDialog").close();
-  if (!(await ask(`要刪除雲端 ${fmtDay(date)} 的拍照結果存檔嗎？${ARCHIVE_ASK}`, "確定刪除", true))) return;
+  if (!(await ask(archiveAsk(date), "確定刪除", true))) return;
   try { await archiveDay(date); }
   catch (e) { return toast(`雲端存檔沒有刪除：${netMsg(e)}。`); }
   toast(`已刪除雲端 ${fmtDay(date)} 的存檔，這天不能再轉入。`, async () => {
