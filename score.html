@@ -137,7 +137,10 @@ input[type="text"], input[type="number"], input[type="password"], textarea, sele
 .seg { display: inline-flex; border: 2px solid rgba(238,240,234,.45); border-radius: 999px; overflow: hidden; margin-left: auto; }
 .seg button { background: none; border: 0; padding: 5px 14px; cursor: pointer; color: var(--chalk-dim); }
 .seg button[aria-pressed="true"] { background: var(--chalk); color: var(--board-deep); font-weight: 700; }
-.day-note { margin: 2px 0 12px; color: var(--chalk-dim); }
+.day-note { margin: 2px 0 8px; color: var(--chalk-dim); }
+.import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 14px; }
+.import-row .btn-quiet { font-weight: 700; }
+.import-row .btn-quiet:disabled { opacity: .45; cursor: default; }
 .empty { border-left: 4px solid var(--yellow); padding: 4px 0 4px 12px; margin: 10px 0 18px; }
 .empty p { margin: 0 0 8px; }
 
@@ -304,7 +307,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 /* 提示訊息 */
 .toast {
   position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
-  display: flex; align-items: center; gap: 14px; max-width: min(92vw, 560px);
+  display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(92vw, 560px);
   background: var(--chalk); color: var(--board-deep); padding: 10px 16px; border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0,0,0,.35);
 }
@@ -345,7 +348,6 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
     <h1><button type="button" class="title-btn" id="homeBtn" title="回到這個月的月曆">邱老師加分系統</button></h1>
     <nav class="tools" aria-label="設定">
       <button type="button" class="link" id="rosterBtn">學生名單</button>
-      <button type="button" class="link" id="pullBtn">從雲端拉回</button>
       <button type="button" class="link" id="dataBtn">匯出／匯入</button>
     </nav>
   </header>
@@ -378,9 +380,13 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
       </div>
     </div>
     <p class="day-note" id="dayNote"></p>
+    <div class="import-row">
+      <button type="button" class="btn-quiet" id="pullDay" aria-describedby="pullNote" title="把任何一台電腦拍的這一天黑板，轉入這台電腦">轉入拍照結果</button>
+      <span class="fine" id="pullNote">（保留3日）</span>
+    </div>
 
     <div id="dayEmpty" class="empty" hidden>
-      <p>還沒有學生名單。可以先輸入名單，或直接拍黑板，用黑板上的座號建立名單。</p>
+      <p>還沒有學生名單。可以先輸入名單；或直接拍黑板、按「轉入拍照結果」，用黑板上的座號建立名單。</p>
       <button type="button" class="btn-quiet" id="emptyRoster">輸入學生名單</button>
     </div>
 
@@ -532,9 +538,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 <!-- 匯出／匯入 -->
 <dialog id="dataDialog" aria-labelledby="dataTitle">
   <h2 id="dataTitle">匯出／匯入</h2>
-  <p class="fine" style="margin-top:0">檔案格式和「課堂加分系統」相同（學生名單、每天分數），兩邊可以互相匯入。資料存在這台裝置的瀏覽器裡，換手機或電腦時請先匯出。</p>
-  <p class="fine">黑板辨識的結果另外會自動存到雲端（只存座號和分數，不存姓名，每天保留最後一次），其他電腦按「從雲端拉回」就能拿到。按 ＋ − 手動加減的分數不會上雲端。</p>
-  <p class="fine" id="dataStat"></p>
+  <p class="fine" style="margin-top:0">阿剛老師格式</p>
   <div class="dialog-actions" style="justify-content:flex-start">
     <button type="button" class="btn-solid" id="exportBtn">匯出檔案</button>
     <button type="button" class="btn-quiet" id="importBtn">匯入檔案</button>
@@ -823,6 +827,9 @@ function renderDay() {
   const d = view.day, key = dk(d);
   $("dayTitle").textContent = fmtDay(d);
   $("backMonth").textContent = `‹ 回 ${d.getMonth() + 1} 月月曆`;
+  const [from, to] = pullRange();
+  $("pullDay").disabled = !canPull(d);
+  $("pullNote").textContent = canPull(d) ? `（保留${PULL_DAYS}日）` : `（保留${PULL_DAYS}日：只能轉入 ${fmtShort(from)}–${fmtShort(to)}）`;
   $("tabScore").setAttribute("aria-pressed", String(view.tab === "score"));
   $("tabChart").setAttribute("aria-pressed", String(view.tab === "chart"));
   const r = roster();
@@ -1099,16 +1106,16 @@ function renderScan() {
   const extra = job.seats.filter((s) => !bySeat.has(s.seat)).map((s) => s.seat);
   if (extra.length) {
     notes.push(el("div", { class: "note" },
-      el("p", { textContent: `名單裡沒有座號 ${extra.join("、")}，這些沒有寫入。如果是看錯了可以不理它。` }),
+      el("p", { textContent: `名單裡沒有座號 ${seatRanges(extra)}，這些沒有寫入。如果是看錯了可以不理它。` }),
       el("button", { type: "button", class: "btn-quiet", textContent: "加進名單並寫入", onclick: () => addExtraSeats(extra) })));
   }
   const seen = new Set(job.seats.map((s) => s.seat));
   const unseen = [...new Set(r.filter((s) => !seen.has(s.seat)).map((s) => s.seat))];
-  if (unseen.length) notes.push(el("p", { class: "fine", textContent: `黑板上沒看到座號 ${unseen.join("、")}，他們這天的分數沒有改。` }));
+  if (unseen.length) notes.push(el("p", { class: "fine", textContent: `黑板上沒看到座號 ${seatRanges(unseen)}，他們這天的分數沒有改。` }));
   if (job.syncError && job.dirty) {
     notes.push(el("div", { class: "alert" }, el("p", { textContent: `改過的分數沒有更新到雲端（${job.syncError}），關閉這個畫面時會再試一次。這台電腦已經改好。` })));
   } else if (job.cloud?.saved) {
-    notes.push(el("p", { class: "fine", textContent: `已存到雲端（覆蓋這天原本的紀錄），其他電腦按「從雲端拉回」就能拿到。${job.rev ? (job.dirty ? "修改更新中…" : "修改也已更新到雲端。") : ""}` }));
+    notes.push(el("p", { class: "fine", textContent: `已存到雲端（覆蓋這天原本的紀錄）。${canPull(job.date) ? `其他電腦在這天的明細按「轉入拍照結果」就能拿到（保留${PULL_DAYS}日）。` : `這天已超過 ${PULL_DAYS} 日，其他電腦不能轉入。`}${job.rev ? (job.dirty ? "修改更新中…" : "修改也已更新到雲端。") : ""}` }));
   } else if (job.cloud) {
     notes.push(el("div", { class: "alert" }, el("p", { textContent: `雲端沒有存到：${job.cloud.error}。這台電腦的分數已經寫入。` })));
   }
@@ -1241,45 +1248,63 @@ $("scanDialog").addEventListener("close", async () => {
   toast(job.dirty ? `這台電腦已經改好，但雲端沒有更新（${job.syncError}）。` : "改過的分數已更新到雲端。");
 });
 
-// ---------- 從雲端拉回（其他電腦用） ----------
-$("pullBtn").onclick = async () => {
-  const btn = $("pullBtn");
+// ---------- 轉入拍照結果（一次一天：現在看的這一天） ----------
+// 只能轉入今天往前推 3 日內的日子（雲端不刪，限制在這裡）
+const PULL_DAYS = 3;
+function pullRange() { const t = today(); return [addDays(t, -PULL_DAYS), t]; }
+function canPull(d) { const [from, to] = pullRange(); return d >= from && d <= to; }
+/** 座號清單寫成區間：[4,5,6,7,9] → 「4–7、9」 */
+function seatRanges(list) {
+  const a = [...new Set(list)].sort((x, y) => x - y), out = [];
+  for (let i = 0; i < a.length; i++) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(j - i >= 2 ? `${a[i]}–${a[j]}` : j > i ? `${a[i]}、${a[j]}` : `${a[i]}`);
+    i = j;
+  }
+  return out.join("、");
+}
+const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+$("pullDay").onclick = async () => {
+  const btn = $("pullDay"), date = view.day, dkey = dk(date);
+  if (!canPull(date)) return renderDay();
   btn.disabled = true;
-  btn.textContent = "拉回中…";
+  btn.textContent = "轉入中…";
   try {
-    const { boards } = await cloud("GET", "/api/boards");
-    if (!boards.length) return toast("雲端還沒有黑板紀錄。在任何一台電腦拍黑板辨識後就會有。");
-    let created = 0;
-    if (!students.length) {
-      const seats = [...new Set(boards.flatMap((b) => b.seats.map((s) => s.seat)))];
-      if (!(await ask(`這台電腦還沒有學生名單。要用雲端紀錄裡的 ${seats.length} 個座號建立名單嗎？（雲端不存姓名，之後可以補上，或匯入檔案）`, "建立名單並拉回"))) return;
-      created = addSeatsToRoster(seats).length;
+    const { board } = await cloud("GET", `/api/boards/${isoDate(date)}`);
+    if (!board) return toast(`雲端沒有 ${fmtDay(date)} 的拍照結果。`);
+    const when = new Date(board.updatedAt);
+    const at = `${fmtShort(when)} ${hhmm(when)}${board.source === "edit" ? "修改" : "拍照"}`;
+    const hadRoster = students.length > 0;
+    if (!hadRoster) {
+      if (!(await ask(`這台電腦還沒有學生名單。要用拍照結果的 ${board.seats.length} 個座號建立名單，並轉入 ${fmtDay(date)} 的分數嗎？（雲端不存姓名，之後可以到「學生名單」補上，或匯入檔案）`, "建立名單並轉入"))) return;
+      addSeatsToRoster(board.seats.map((s) => s.seat));
     }
-    const plans = boards.map((b) => ({ dkey: dk(fromIso(b.date)), date: fromIso(b.date), plan: planBoard(dk(fromIso(b.date)), b.seats) }))
-      .map((p) => ({ ...p, n: p.plan.filter((x) => x.st && x.after !== x.before).length }));
-    const changing = plans.filter((p) => p.n > 0);
-    if (!changing.length) {
+    const plan = planBoard(dkey, board.seats);
+    const n = plan.filter((x) => x.st && x.after !== x.before).length;
+    const skipped = plan.filter((x) => !x.st).map((x) => x.s.seat);
+    const skipNote = skipped.length ? `名單裡沒有座號 ${seatRanges(skipped)}，這些不會轉入。` : "";
+    if (!n) {
       render();
-      return toast(created ? `已建立名單，分數和雲端一樣（雲端有 ${boards.length} 天）。` : `這台電腦已經和雲端一樣（雲端有 ${boards.length} 天的紀錄）。`);
+      return toast((hadRoster ? `${fmtDay(date)} 名單上的分數已經和拍照結果（${at}）一樣。` : `已建立名單，${fmtDay(date)} 的分數和拍照結果一樣。`) + skipNote);
     }
-    const days = changing.map((p) => fmtShort(p.date));
-    const people = changing.reduce((a, p) => a + p.n, 0);
-    if (!created && !(await ask(`雲端有 ${boards.length} 天的黑板紀錄，其中 ${changing.length} 天（${days.slice(0, 8).join("、")}${days.length > 8 ? "…" : ""}）和這台電腦不同，共 ${people} 個分數會換成雲端的數字。要拉回嗎？`, "拉回"))) return;
-    const undo = new Map(changing.map((p) => [p.dkey, snapshot(p.dkey)]));
-    for (const p of changing) writePlan(p.dkey, p.plan);
+    if (hadRoster && !(await ask(`轉入 ${fmtDay(date)} 的拍照結果（${at}）？這天有 ${n} 位的分數會換成照片上的數字。${skipNote}`, "轉入"))) return;
+    const undo = snapshot(dkey);
+    writePlan(dkey, plan);
     save();
     render();
-    toast(`已從雲端拉回 ${changing.length} 天、${people} 個分數。`, () => {
-      for (const [k, snap] of undo) restore(k, snap);
+    toast(`已轉入 ${fmtDay(date)} 的拍照結果，${n} 位的分數換成照片上的數字。`, () => {
+      restore(dkey, undo);
+      if (!hadRoster) students = [];
       save();
       render();
       toast("已復原。");
     });
   } catch (e) {
-    toast(`拉不回來：${e.message === "Failed to fetch" ? "連不到雲端，請檢查網路" : e.message}。`);
+    toast(`轉入失敗：${e.message === "Failed to fetch" ? "連不到雲端，請檢查網路" : e.message}。`);
   } finally {
-    btn.disabled = false;
-    btn.textContent = "從雲端拉回";
+    btn.textContent = "轉入拍照結果";
+    btn.disabled = !canPull(view.day);
   }
 };
 
@@ -1343,11 +1368,8 @@ $("rosterSave").onclick = async () => {
   toast(`名單已儲存，共 ${students.length} 位。`);
 };
 
-// ---------- 匯出／匯入（格式同課堂加分系統） ----------
-$("dataBtn").onclick = () => {
-  $("dataStat").textContent = `這台裝置上有 ${students.length} 位學生、${Object.keys(scores).length} 天的紀錄。`;
-  $("dataDialog").showModal();
-};
+// ---------- 匯出／匯入（阿剛老師格式＝課堂加分系統的格式） ----------
+$("dataBtn").onclick = () => $("dataDialog").showModal();
 $("exportBtn").onclick = () => {
   const json = JSON.stringify({ students, scores, groups });
   const a = el("a", { href: URL.createObjectURL(new Blob([json], { type: "application/json" })) });
@@ -1362,8 +1384,8 @@ $("importInput").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   let data;
-  try { data = JSON.parse(await file.text()); } catch { return toast("這個檔案不是匯出的 JSON 檔。"); }
-  if (!isObj(data) || !Array.isArray(data.students ?? [])) return toast("這個檔案的格式不對，請選「匯出」產生的檔案。");
+  try { data = JSON.parse(await file.text()); } catch { return toast("這個檔案不是阿剛老師格式。"); }
+  if (!isObj(data) || !Array.isArray(data.students ?? [])) return toast("這個檔案不是阿剛老師格式。");
   const s = (data.students || []).map(String);
   const sc = isObj(data.scores) ? data.scores : {};
   const g = Array.isArray(data.groups) ? data.groups.filter(Array.isArray).map((x) => x.map(String)) : [];
