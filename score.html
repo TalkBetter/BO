@@ -139,8 +139,12 @@ input[type="text"], input[type="number"], input[type="password"], textarea, sele
 .seg button[aria-pressed="true"] { background: var(--chalk); color: var(--board-deep); font-weight: 700; }
 .day-note { margin: 2px 0 8px; color: var(--chalk-dim); }
 .import-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 14px; }
-.import-row .btn-quiet { font-weight: 700; }
-.import-row .btn-quiet:disabled { opacity: .45; cursor: default; }
+.btn-import {   /* 黃色粉筆：整顆填色，在明細頁一眼就看得到 */
+  background: var(--yellow); color: var(--board-deep); border: 2px solid var(--yellow); border-radius: 999px;
+  padding: 8px 20px; font-weight: 700; font-size: 17px; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,.14);
+}
+.btn-import:hover { background: #f6e08a; }
+.btn-import:disabled { background: none; color: var(--chalk-dim); border: 2px dashed rgba(238,240,234,.35); box-shadow: none; cursor: default; }
 .empty { border-left: 4px solid var(--yellow); padding: 4px 0 4px 12px; margin: 10px 0 18px; }
 .empty p { margin: 0 0 8px; }
 
@@ -381,8 +385,8 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
     </div>
     <p class="day-note" id="dayNote"></p>
     <div class="import-row">
-      <button type="button" class="btn-quiet" id="pullDay" aria-describedby="pullNote" title="把任何一台電腦拍的這一天黑板，轉入這台電腦">轉入拍照結果</button>
-      <span class="fine" id="pullNote">（保留3日）</span>
+      <button type="button" class="btn-import" id="pullDay" aria-describedby="pullNote" title="把任何一台電腦拍的這一天黑板，轉入這台電腦">轉入拍照結果</button>
+      <span class="fine" id="pullNote">（保留5日）</span>
     </div>
 
     <div id="dayEmpty" class="empty" hidden>
@@ -1249,8 +1253,8 @@ $("scanDialog").addEventListener("close", async () => {
 });
 
 // ---------- 轉入拍照結果（一次一天：現在看的這一天） ----------
-// 只能轉入今天往前推 3 日內的日子（雲端不刪，限制在這裡）
-const PULL_DAYS = 3;
+// 只能轉入今天往前推 5 日內的日子（雲端不刪，限制在這裡）
+const PULL_DAYS = 5;
 function pullRange() { const t = today(); return [addDays(t, -PULL_DAYS), t]; }
 function canPull(d) { const [from, to] = pullRange(); return d >= from && d <= to; }
 /** 座號清單寫成區間：[4,5,6,7,9] → 「4–7、9」 */
