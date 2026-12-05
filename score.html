@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22382d">
+<title>邱老師加減分｜拍黑板記分數</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500&text=0123456789&display=swap" rel="stylesheet">
+<style>
+/* 邱老師加減分：畫面就是那塊黑板。
+   粉紅紙條＝座號（跟黑板上貼的一樣），粉筆字＝分數，下方木頭粉筆槽放拍照按鈕。
+   辨識結果的粉筆顏色＝比對狀態：白（一致）、黃（請看一眼）、紅（請確認）、藍（老師改過）。 */
+:root {
+  --board: #22382d;
+  --board-deep: #1a2c23;
+  --chalk: #eef0ea;
+  --chalk-dim: #b9c4bc;
+  --line: rgba(238,240,234,.16);
+  --yellow: #f2d56b;
+  --red: #f39a8f;
+  --blue: #9cc8ef;
+  --paper: #f4d6c8;        /* 座號紙條 */
+  --paper-line: #dcb5a4;
+  --ink: #3b2f2b;
+  --tray: #8a6a46;
+  --tray-edge: #6c5035;
+  --bar-plus: #4f9fe0;     /* 長條圖：加分（已用色弱檢查） */
+  --bar-minus: #e36d5e;    /* 長條圖：扣分 */
+
+  --num: "Atkinson Hyperlegible", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --text: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+  --print: "Source Serif 4", "Noto Serif TC", Georgia, serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(120% 80% at 30% 10%, rgba(255,255,255,.05), transparent 60%),
+    radial-gradient(90% 60% at 80% 90%, rgba(255,255,255,.035), transparent 70%),
+    var(--board);
+  color: var(--chalk);
+  font-family: var(--text);
+  font-size: 17px;
+  line-height: 1.6;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.board { max-width: 1120px; margin: 0 auto; padding: 16px 18px 170px; }
+
+/* 標題列 */
+.masthead {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px;
+  border-bottom: 2px solid rgba(238,240,234,.22);
+  padding-bottom: 6px; margin-bottom: 14px;
+}
+.masthead h1 { margin: 0; font-size: 26px; letter-spacing: .06em; }
+.tools { display: flex; gap: 4px 18px; flex-wrap: wrap; }
+.link {
+  background: none; border: 0; padding: 6px 0; cursor: pointer;
+  color: var(--chalk-dim); text-decoration: underline; text-underline-offset: 4px;
+}
+.link:hover { color: var(--chalk); }
+.quota { margin: -8px 0 10px; font-size: 14px; color: var(--chalk-dim); font-family: var(--num); }
+
+/* 共用按鈕 */
+.btn-quiet {
+  background: transparent; border: 2px solid rgba(238,240,234,.55); border-radius: 6px;
+  padding: 7px 14px; cursor: pointer;
+}
+.btn-quiet:hover { border-color: var(--chalk); }
+.btn-solid {
+  color: var(--board-deep); background: var(--chalk); border: 2px solid var(--chalk); border-radius: 6px;
+  padding: 7px 18px; font-weight: 700; cursor: pointer;
+}
+.btn-solid:disabled { opacity: .45; cursor: default; }
+.btn-danger { color: var(--board-deep); background: var(--red); border: 2px solid var(--red); border-radius: 6px; padding: 7px 18px; font-weight: 700; cursor: pointer; }
+.nav {
+  width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; background: none;
+  font-size: 26px; line-height: 1; cursor: pointer; color: var(--chalk-dim);
+}
+.nav:hover { color: var(--chalk); border-color: var(--line); }
+:is(button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+input[type="text"], input[type="number"], input[type="password"], textarea, select {
+  background: var(--board-deep); border: 2px solid rgba(238,240,234,.45); border-radius: 6px; padding: 7px 10px;
+}
+.hint { color: var(--chalk-dim); font-size: 15px; margin: 8px 0; }
+
+/* ---------- 月曆 ---------- */
+.month-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.month-head h2 { margin: 0 4px; font-size: 22px; font-family: var(--num); font-weight: 700; min-width: 7.5em; text-align: center; white-space: nowrap; }
+.month-head .btn-quiet { margin-left: auto; white-space: nowrap; }
+.cal {
+  display: grid; grid-template-columns: repeat(7, 1fr) minmax(42px, .55fr);
+  border-top: 2px solid rgba(238,240,234,.35); border-left: 2px solid rgba(238,240,234,.35);
+}
+.cal > * { border-right: 2px solid rgba(238,240,234,.35); border-bottom: 2px solid rgba(238,240,234,.35); }
+.dow { text-align: center; font-size: 14px; color: var(--chalk-dim); padding: 2px 0; }
+.day {
+  position: relative; min-height: 74px; padding: 4px 6px; background: none; border-top: 0; border-left: 0;
+  text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between;
+}
+.day:hover { background: rgba(255,255,255,.05); }
+.day.out { color: rgba(238,240,234,.35); }
+.dnum { font-family: var(--num); font-size: 18px; line-height: 1.3; width: 1.9em; text-align: center; }
+.day.today .dnum { border: 2px solid var(--yellow); border-radius: 50%; transform: rotate(-4deg); }
+.dsum { align-self: flex-end; font-family: var(--num); font-size: 17px; font-weight: 700; }
+.dsum.neg { color: var(--red); }
+.week {
+  background: none; border-top: 0; border-left: 0; cursor: pointer; color: var(--chalk-dim);
+  font-size: 14px; writing-mode: vertical-rl; letter-spacing: .2em;
+}
+.week:hover { color: var(--chalk); background: rgba(255,255,255,.05); }
+
+/* ---------- 單日 ---------- */
+.day-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 4px; }
+.day-nav { display: flex; align-items: center; gap: 2px; }
+.day-nav h2 { margin: 0 4px; font-size: 24px; font-weight: 700; min-width: 8em; text-align: center; }
+.seg { display: inline-flex; border: 2px solid rgba(238,240,234,.45); border-radius: 999px; overflow: hidden; margin-left: auto; }
+.seg button { background: none; border: 0; padding: 5px 14px; cursor: pointer; color: var(--chalk-dim); }
+.seg button[aria-pressed="true"] { background: var(--chalk); color: var(--board-deep); font-weight: 700; }
+.day-note { margin: 2px 0 12px; color: var(--chalk-dim); }
+.empty { border-left: 4px solid var(--yellow); padding: 4px 0 4px 12px; margin: 10px 0 18px; }
+.empty p { margin: 0 0 8px; }
+
+/* 座號紙條：每一列左邊是一格粉紅紙，整欄接起來就是黑板上那條紙條 */
+.strips { columns: 300px; column-gap: 40px; }
+.srow {
+  break-inside: avoid;
+  display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 44px 3.8rem 44px;
+  align-items: center; column-gap: 8px; min-height: 58px;
+}
+.tag {
+  align-self: stretch; display: grid; place-items: center;
+  background: var(--paper); color: var(--ink);
+  font-family: var(--print); font-weight: 500; font-size: 25px; line-height: 1;
+  border-bottom: 1px solid var(--paper-line);
+  box-shadow: inset 2px 0 0 rgba(0,0,0,.05), inset -2px 0 0 rgba(0,0,0,.05);
+}
+.srow:first-child .tag { border-top: 6px solid rgba(255,255,255,.18); } /* 紙條上端的膠帶 */
+.tag-group { font-family: var(--text); font-size: 16px; font-weight: 700; background: #e9e0c8; border-bottom-color: #cdbf9c; }
+.who { min-width: 0; padding-left: 4px; }
+.who .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .sub { display: block; font-size: 13px; color: var(--chalk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm {
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer; font-size: 24px; line-height: 1; padding: 0;
+  font-family: var(--num); font-weight: 700;
+}
+.pm.minus { background: none; border: 2px solid rgba(238,240,234,.5); color: var(--chalk); }
+.pm.plus { background: var(--chalk); border: 2px solid var(--chalk); color: var(--board-deep); }
+.pm:active { transform: scale(.94); }
+.pts {
+  position: relative; background: none; border: 0; cursor: pointer; padding: 4px 0;
+  font-family: var(--num); font-size: 27px; font-weight: 700; text-align: center; color: var(--chalk);
+  font-variant-numeric: tabular-nums;
+}
+.pts.zero { color: rgba(238,240,234,.38); font-weight: 400; }
+.pts.neg { color: var(--red); }
+.top .pts::after {   /* 最高分：老師習慣用粉筆圈起來 */
+  content: ""; position: absolute; inset: 2px -4px; border: 2px solid var(--yellow); border-radius: 50%;
+  transform: rotate(-6deg); pointer-events: none;
+}
+.group-box { margin-top: 26px; border-top: 2px solid var(--line); padding-top: 10px; }
+.group-box h3, .sheet h3 { margin: 0 0 6px; font-size: 18px; }
+
+/* ---------- 長條圖（表格＋長條，數字都寫在旁邊） ---------- */
+.chart-legend { display: flex; gap: 18px; font-size: 14px; color: var(--chalk-dim); margin: 0 0 8px; }
+.chart-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+.bars { columns: 420px; column-gap: 40px; }
+.brow {
+  break-inside: avoid; display: grid; grid-template-columns: 2.6rem 6.5em minmax(60px, 1fr) 3.2rem;
+  align-items: center; column-gap: 8px; min-height: 30px;
+}
+.brow .tag { font-size: 17px; align-self: stretch; }
+.brow .name { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track { position: relative; height: 30px; }
+.track .zero { position: absolute; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; background: rgba(238,240,234,.4); }
+.track .bar { position: absolute; top: 9px; height: 12px; }
+.bar.plus { background: var(--bar-plus); border-radius: 0 4px 4px 0; }
+.bar.minus { background: var(--bar-minus); border-radius: 4px 0 0 4px; }
+.brow .val { font-family: var(--num); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; position: relative; }
+.brow.top .val::after { content: ""; position: absolute; inset: -2px -6px -2px 2px; border: 2px solid var(--yellow); border-radius: 50%; transform: rotate(-6deg); }
+.brow:hover { background: rgba(255,255,255,.04); }
+
+/* ---------- 粉筆槽 ---------- */
+.tray {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(var(--tray), var(--tray-edge));
+  border-top: 4px solid #a68259; box-shadow: 0 -6px 18px rgba(0,0,0,.25);
+  text-align: center;
+}
+.tray-target { margin: 0 0 6px; font-size: 14px; color: #f6ead9; }
+.tray-row { display: flex; justify-content: center; align-items: center; gap: 14px; }
+.btn-shoot {
+  flex: 1 1 auto; max-width: 360px; border: 0; cursor: pointer;
+  font-size: 20px; font-weight: 700; letter-spacing: .08em; color: var(--board-deep); background: var(--chalk);
+  padding: 13px 20px; border-radius: 999px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.12);
+}
+.btn-album { background: none; border: 0; color: #f6ead9; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; padding: 10px 4px; }
+
+/* ---------- 對話框 ---------- */
+dialog {
+  border: 2px solid rgba(238,240,234,.45); border-radius: 10px; background: var(--board-deep); color: var(--chalk);
+  padding: 18px 20px; width: min(94vw, 420px); max-height: 92dvh;
+}
+dialog::backdrop { background: rgba(10,18,14,.65); }
+dialog h2 { margin: 0 0 10px; font-size: 20px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; margin: 10px 0 4px; }
+.big-input { width: 100%; font-family: var(--num); font-size: 26px; }
+
+/* 大張的（辨識結果、統計、名單、分組） */
+.sheet { width: min(100vw, 860px); max-width: 100vw; height: min(100dvh, 980px); max-height: 100dvh; padding: 0; display: none; }
+.sheet[open] { display: flex; flex-direction: column; }
+.sheet-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 2px solid var(--line); }
+.sheet-head h2 { margin: 0; flex: 1; font-size: 19px; }
+.sheet-body { flex: 1; overflow: auto; padding: 12px 18px 18px; }
+.sheet-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 2px solid var(--line); }
+.close { background: none; border: 0; color: var(--chalk-dim); font-size: 28px; line-height: 1; cursor: pointer; padding: 4px 8px; }
+
+/* 辨識 */
+.scan-photo { margin: 0 0 12px; overflow: auto; max-height: 36vh; border: 2px solid var(--line); border-radius: 4px; background: #111a15; cursor: zoom-in; }
+.scan-photo img { display: block; width: 100%; height: auto; }
+.scan-photo.zoomed { max-height: 70vh; cursor: zoom-out; }
+.scan-photo.zoomed img { width: 220%; max-width: none; }
+.chalkline {
+  height: 3px; border-radius: 2px; opacity: .8;
+  background: linear-gradient(90deg, var(--chalk) 0 40%, transparent 40%); background-size: 250% 100%;
+  animation: draw 1.6s ease-in-out infinite;
+}
+@keyframes draw { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.working p { margin: 8px 0; color: var(--chalk-dim); font-family: var(--num); }
+.alert { border-left: 4px solid var(--red); padding: 4px 0 4px 12px; margin: 8px 0 12px; }
+.alert p { margin: 0 0 6px; }
+.note { border-left: 4px solid var(--yellow); padding: 4px 0 4px 12px; margin: 8px 0 12px; }
+.note p { margin: 0 0 6px; }
+.verdict { font-size: 18px; margin: 0 0 6px; }
+.warnings { margin: 0 0 10px; padding-left: 1.2em; color: var(--yellow); font-size: 15px; }
+.warnings:empty { display: none; }
+.mode { border: 0; padding: 0; margin: 4px 0 12px; display: grid; gap: 4px; }
+.mode legend { padding: 0; margin-bottom: 4px; color: var(--chalk-dim); font-size: 15px; }
+.mode label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.mode input { accent-color: var(--yellow); }
+.review { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.review th { font-weight: 400; font-size: 13px; color: var(--chalk-dim); text-align: left; padding: 0 6px 4px; }
+.review td { padding: 0 6px; border-bottom: 1px solid var(--line); height: 50px; }
+.review td.tagcell { padding: 0; width: 3.2rem; }
+.review td.tagcell .tag { height: 50px; }
+.review .nm { overflow-wrap: anywhere; }
+.review .nm.off { color: var(--chalk-dim); font-style: italic; }
+.review .chg { font-family: var(--num); white-space: nowrap; text-align: right; }
+.review .chg.same { color: rgba(238,240,234,.4); }
+.review tr.skip td:not(.tagcell) { opacity: .55; }
+.cell {
+  min-width: 4.2em; min-height: 44px; padding: 4px 8px; background: none; border: 2px solid transparent; border-radius: 6px;
+  font-family: var(--num); font-size: 24px; font-weight: 700; cursor: pointer; color: var(--chalk);
+}
+.cell:hover { border-color: var(--line); }
+.cell .blank { font-family: var(--text); font-size: 15px; font-weight: 400; color: var(--chalk-dim); }
+.st-agree    { color: var(--chalk); }
+.st-majority, .st-single { color: var(--yellow); text-decoration: underline dotted 2px; text-underline-offset: 5px; }
+.st-conflict, .st-missing { color: var(--red); text-decoration: underline wavy 2px; text-underline-offset: 5px; }
+.st-edited   { color: var(--blue); text-decoration: underline 2px; text-underline-offset: 5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 4px; font-size: 14px; color: var(--chalk-dim); }
+.legend b { font-family: var(--num); font-size: 17px; margin-right: 4px; }
+.models { border-top: 2px solid var(--line); margin-top: 14px; padding-top: 8px; }
+.models summary { cursor: pointer; color: var(--chalk-dim); }
+.models table { border-collapse: collapse; margin-top: 8px; font-size: 15px; }
+.models th, .models td { text-align: left; padding: 4px 14px 4px 0; }
+.models th { font-weight: 400; color: var(--chalk-dim); }
+.fine { color: var(--chalk-dim); font-size: 14px; }
+.votes { list-style: none; margin: 0 0 12px; padding: 0; font-family: var(--num); }
+.votes li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* 名單、分組 */
+.roster-text { width: 100%; min-height: 46vh; font-family: var(--num); font-size: 17px; line-height: 1.7; resize: vertical; }
+.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.inline input[type="number"] { width: 5em; }
+.glist { columns: 260px; column-gap: 28px; }
+.grow { break-inside: avoid; display: grid; grid-template-columns: 3rem minmax(0,1fr) auto; align-items: center; gap: 8px; min-height: 46px; }
+.grow .tag { font-size: 19px; }
+
+/* 提示訊息 */
+.toast {
+  position: fixed; left: 50%; bottom: calc(120px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 14px; max-width: min(92vw, 560px);
+  background: var(--chalk); color: var(--board-deep); padding: 10px 16px; border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.35);
+}
+.toast button { background: none; border: 0; color: var(--board-deep); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px; }
+
+@media (max-width: 560px) {
+  .board { padding: 12px 12px 170px; }
+  .masthead h1 { font-size: 22px; }
+  .month-head h2 { font-size: 19px; min-width: 0; }
+  .month-head .btn-quiet { padding: 6px 10px; font-size: 15px; }
+  .day { min-height: 58px; padding: 2px 3px; }
+  .dnum { font-size: 16px; }
+  .dsum { font-size: 14px; }
+  .seg { margin-left: 0; }
+  .day-nav h2 { font-size: 20px; min-width: 7.4em; }
+  .brow { grid-template-columns: 2.4rem 4.6em minmax(50px,1fr) 2.8rem; }
+  .sheet-body { padding: 10px 12px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chalkline { animation: none; background: var(--chalk-dim); }
+  .pm:active { transform: none; }
+}
+@media print {
+  .tray, .tools, .seg, .pm, .toast { display: none !important; }
+  body { background: #fff; color: #000; }
+}
+</style>
+</head>
+<body>
+<main class="board">
+  <header class="masthead">
+    <h1>邱老師加減分</h1>
+    <nav class="tools" aria-label="設定">
+      <button type="button" class="link" id="rosterBtn">學生名單</button>
+      <button type="button" class="link" id="groupBtn">分組</button>
+      <button type="button" class="link" id="dataBtn">匯出／匯入</button>
+    </nav>
+  </header>
+  <p class="quota" id="quota" hidden></p>
+
+  <!-- 月曆 -->
+  <section id="monthView" aria-labelledby="monthTitle">
+    <div class="month-head">
+      <button type="button" class="nav" id="prevMonth" aria-label="上個月">‹</button>
+      <h2 id="monthTitle"></h2>
+      <button type="button" class="nav" id="nextMonth" aria-label="下個月">›</button>
+      <button type="button" class="btn-quiet" id="monthSumBtn">本月統計</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <p class="hint">點日期記分數，右邊的「週統計」看那一週的合計。</p>
+  </section>
+
+  <!-- 單日 -->
+  <section id="dayView" aria-labelledby="dayTitle" hidden>
+    <div class="day-head">
+      <button type="button" class="link" id="backMonth"></button>
+      <div class="day-nav">
+        <button type="button" class="nav" id="prevDay" aria-label="前一天">‹</button>
+        <h2 id="dayTitle"></h2>
+        <button type="button" class="nav" id="nextDay" aria-label="後一天">›</button>
+      </div>
+      <div class="seg" role="group" aria-label="顯示方式">
+        <button type="button" id="tabScore" aria-pressed="true">加減分</button>
+        <button type="button" id="tabChart" aria-pressed="false">長條圖</button>
+      </div>
+    </div>
+    <p class="day-note" id="dayNote"></p>
+
+    <div id="dayEmpty" class="empty" hidden>
+      <p>還沒有學生名單。可以先輸入名單，或直接拍黑板，用黑板上的座號建立名單。</p>
+      <button type="button" class="btn-quiet" id="emptyRoster">輸入學生名單</button>
+    </div>
+
+    <div id="scorePane">
+      <div id="strips" class="strips"></div>
+      <section id="groupBox" class="group-box" hidden>
+        <h3>小組</h3>
+        <div id="groupRows" class="strips"></div>
+        <p class="hint">小組加減分會同時加到每位組員身上。</p>
+      </section>
+    </div>
+    <div id="chartPane" hidden></div>
+  </section>
+</main>
+
+<!-- 粉筆槽 -->
+<nav class="tray" aria-label="拍黑板">
+  <p class="tray-target" id="trayTarget"></p>
+  <div class="tray-row">
+    <button type="button" class="btn-shoot" id="shootBtn">拍黑板辨識</button>
+    <button type="button" class="btn-album" id="albumBtn">從相簿選</button>
+  </div>
+  <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+  <input id="albumInput" type="file" accept="image/*" hidden>
+</nav>
+
+<!-- 黑板辨識結果 -->
+<dialog id="scanDialog" class="sheet" aria-labelledby="scanTitle">
+  <div class="sheet-head">
+    <h2 id="scanTitle"></h2>
+    <button type="button" class="close" data-close aria-label="關閉">×</button>
+  </div>
+  <div class="sheet-body">
+    <figure class="scan-photo" id="scanPhoto" title="點一下放大／縮小"><img id="scanImg" alt="剛拍的黑板照片"></figure>
+
+    <section id="scanWorking" class="working" aria-live="polite">
+      <div class="chalkline" aria-hidden="true"></div>
+      <p>三個模型辨識中… <span id="elapsed">0</span> 秒（大約 15 秒）</p>
+    </section>
+
+    <section id="scanError" class="alert" role="alert" hidden>
+      <p id="scanErrorText"></p>
+      <div class="code-row" id="codeRow" hidden>
+        <label for="codeInput">通行碼</label>
+        <input id="codeInput" type="password" autocomplete="off">
+        <button type="button" class="btn-quiet" id="codeSave">儲存並重試</button>
+      </div>
+      <button type="button" class="btn-quiet" id="scanRetry">再試一次</button>
+    </section>
+
+    <section id="scanResult" hidden>
+      <p class="verdict" id="scanVerdict"></p>
+      <ul class="warnings" id="scanWarnings"></ul>
+      <div id="scanNotes"></div>
+      <fieldset class="mode" id="scanMode" hidden>
+        <legend>這一天已經有分數了，黑板的分數要：</legend>
+        <label><input type="radio" name="mode" value="add"> 加到原本的分數上</label>
+        <label><input type="radio" name="mode" value="replace"> 取代原本的分數（黑板是整天的累計時選這個）</label>
+      </fieldset>
+      <table class="review">
+        <thead><tr><th scope="col">座號</th><th scope="col">姓名</th><th scope="col">黑板上</th><th scope="col" style="text-align:right">這天分數</th></tr></thead>
+        <tbody id="scanRows"></tbody>
+      </table>
+      <p class="legend" aria-label="顏色說明">
+        <span><b class="st-agree">+4</b>三個模型一致</span>
+        <span><b class="st-majority">+4</b>請看一眼</span>
+        <span><b class="st-conflict">+4</b>請確認</span>
+        <span><b class="st-edited">+4</b>老師改過</span>
+      </p>
+      <p class="hint">點黑板上的分數，可以看各模型的讀法並修改。</p>
+      <details class="models">
+        <summary>各模型辨識明細</summary>
+        <table id="modelTable"></table>
+        <p class="fine" id="costLine"></p>
+      </details>
+    </section>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn-quiet" data-close>取消</button>
+    <button type="button" class="btn-solid" id="scanApply" disabled>寫入</button>
+  </div>
+</dialog>
+
+<!-- 修改辨識到的一格 -->
+<dialog id="cellDialog" aria-labelledby="cellTitle">
+  <form method="dialog">
+    <h2 id="cellTitle"></h2>
+    <ul class="votes" id="cellVotes"></ul>
+    <label class="field" for="cellInput">黑板上寫的（例如 +4、-2；沒寫字就留空）</label>
+    <input id="cellInput" class="big-input" type="text" inputmode="text" autocomplete="off">
+    <div class="dialog-actions">
+      <button value="cancel" class="btn-quiet">取消</button>
+      <button value="save" class="btn-solid">確定</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 直接輸入分數 -->
+<dialog id="editDialog" aria-labelledby="editTitle">
+  <form method="dialog">
+    <h2 id="editTitle"></h2>
+    <label class="field" for="editInput">這一天的分數</label>
+    <input id="editInput" class="big-input" type="text" inputmode="text" autocomplete="off">
+    <p class="fine" id="editHint"></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn-quiet">取消</button>
+      <button value="save" class="btn-solid">確定</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 統計 -->
+<dialog id="sumDialog" class="sheet" aria-labelledby="sumTitle">
+  <div class="sheet-head">
+    <h2 id="sumTitle"></h2>
+    <button type="button" class="close" data-close aria-label="關閉">×</button>
+  </div>
+  <div class="sheet-body">
+    <div class="inline">
+      <p class="day-note" id="sumNote" style="margin:0"></p>
+      <div class="seg" role="group" aria-label="排序">
+        <button type="button" id="sortSeat" aria-pressed="true">依座號</button>
+        <button type="button" id="sortScore" aria-pressed="false">依分數</button>
+      </div>
+    </div>
+    <div id="sumBars"></div>
+    <section id="sumGroups" class="group-box" hidden>
+      <h3>小組合計</h3>
+      <div id="sumGroupBars"></div>
+    </section>
+  </div>
+  <div class="sheet-foot">
+    <span class="fine" id="sumCopied" hidden>已複製</span>
+    <button type="button" class="btn-quiet" id="sumCopy">複製表格（可貼到 Excel）</button>
+    <button type="button" class="btn-solid" data-close>關閉</button>
+  </div>
+</dialog>
+
+<!-- 學生名單 -->
+<dialog id="rosterDialog" class="sheet" aria-labelledby="rosterTitle">
+  <div class="sheet-head">
+    <h2 id="rosterTitle">學生名單</h2>
+    <button type="button" class="close" data-close aria-label="關閉">×</button>
+  </div>
+  <div class="sheet-body">
+    <p class="hint" style="margin-top:0">一行一位學生，前面寫座號，例如「31 林小美」。辨識黑板時就是靠座號對到學生。沒寫座號的，就用第幾行當座號。</p>
+    <textarea id="rosterText" class="roster-text" spellcheck="false" aria-label="學生名單，一行一位"></textarea>
+    <p class="fine" id="rosterCheck" aria-live="polite"></p>
+    <div class="inline">
+      <span class="fine">還沒有名字？先用座號：</span>
+      <label class="fine" for="fillFrom">從</label><input id="fillFrom" type="number" min="1" max="99" value="1">
+      <label class="fine" for="fillTo">到</label><input id="fillTo" type="number" min="1" max="99" value="30">
+      <button type="button" class="btn-quiet" id="fillBtn">加進名單</button>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn-quiet" data-close>取消</button>
+    <button type="button" class="btn-solid" id="rosterSave">儲存名單</button>
+  </div>
+</dialog>
+
+<!-- 分組 -->
+<dialog id="groupDialog" class="sheet" aria-labelledby="groupTitle">
+  <div class="sheet-head">
+    <h2 id="groupTitle">分組</h2>
+    <button type="button" class="close" data-close aria-label="關閉">×</button>
+  </div>
+  <div class="sheet-body">
+    <div class="inline">
+      <label for="groupCount">分成</label>
+      <input id="groupCount" type="number" min="1" max="20">
+      <span>組</span>
+      <button type="button" class="btn-quiet" id="groupMake">依座號輪流分組</button>
+      <button type="button" class="link" id="groupClear">取消分組</button>
+    </div>
+    <p class="note" id="groupLock" hidden>已經有小組加減分的紀錄，組數不能再改（舊紀錄會對不上），但可以調整組員。</p>
+    <p class="hint" id="groupEmpty">還沒有分組。</p>
+    <div class="glist" id="groupList"></div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="btn-solid" data-close>完成</button>
+  </div>
+</dialog>
+
+<!-- 匯出／匯入 -->
+<dialog id="dataDialog" aria-labelledby="dataTitle">
+  <h2 id="dataTitle">匯出／匯入</h2>
+  <p class="fine" style="margin-top:0">檔案格式和「課堂加分系統」相同（學生名單、每天分數、分組），兩邊可以互相匯入。資料只存在這台裝置的瀏覽器裡，換手機或電腦前請先匯出。</p>
+  <p class="fine" id="dataStat"></p>
+  <div class="dialog-actions" style="justify-content:flex-start">
+    <button type="button" class="btn-solid" id="exportBtn">匯出檔案</button>
+    <button type="button" class="btn-quiet" id="importBtn">匯入檔案</button>
+    <input type="file" id="importInput" accept="application/json,.json" hidden>
+  </div>
+  <div class="dialog-actions" style="justify-content:space-between; border-top:2px solid var(--line); padding-top:14px">
+    <button type="button" class="link" id="resetBtn" style="color:var(--red)">清除全部資料</button>
+    <button type="button" class="btn-quiet" data-close>關閉</button>
+  </div>
+</dialog>
+
+<!-- 確認 -->
+<dialog id="askDialog" aria-labelledby="askText">
+  <form method="dialog">
+    <p id="askText" style="margin-top:0"></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn-quiet">取消</button>
+      <button value="ok" id="askOk" class="btn-solid">確定</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo" hidden>復原</button></div>
+
+<script>
+"use strict";
+// 邱老師加減分
+// 資料格式與「課堂加分系統」相同：{ students: [...], scores: { "2026-12-5": { "姓名-索引": 分數, "group-0": 分數 } }, groups: [[姓名...]] }
+// 匯出時多一個選用欄位 boardScans（哪幾天寫入過黑板），課堂加分系統會略過它。
+// 座號：姓名前面的數字（「31 林小美」→ 31），沒有就用第幾個（索引＋1）。
+
+const API = new URLSearchParams(location.search).get("api") || "https://blackboard-ocr.a0hserptw.workers.dev";
+const MAX_EDGE = 2000;        // 與 index.html 相同：長邊縮到 2000 px
+const JPEG_QUALITY = 0.85;
+const MINUS = "−";
+
+const $ = (id) => document.getElementById(id);
+const show = (id, on) => { $(id).hidden = !on; };
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "dataset") Object.assign(e.dataset, v);
+    else if (k === "style") e.style.cssText = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) e.append(kid);
+  return e;
+}
+
+// ---------- 儲存（localStorage，鍵名規則同課堂加分系統：檔名-students） ----------
+const FILE = location.pathname.split("/").pop().split(".")[0] || "score";
+const K = { students: `${FILE}-students`, scores: `${FILE}-scores`, groups: `${FILE}-groups`, applied: `${FILE}-applied` };
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+function load(key, fallback, ok) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return ok(v) ? v : fallback; } catch { return fallback; }
+}
+let students = load(K.students, [], Array.isArray).map(String);
+let scores = load(K.scores, {}, isObj);
+let groups = load(K.groups, [], Array.isArray).filter(Array.isArray).map((g) => g.map(String));
+let applied = load(K.applied, {}, isObj);     // 哪一天寫入過黑板分數（防止重複加），不在匯出格式裡
+function save() {
+  localStorage.setItem(K.students, JSON.stringify(students));
+  localStorage.setItem(K.scores, JSON.stringify(scores));
+  localStorage.setItem(K.groups, JSON.stringify(groups));
+  localStorage.setItem(K.applied, JSON.stringify(applied));
+}
+
+// ---------- 日期 ----------
+const WD = "日一二三四五六";
+const dk = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;     // 與課堂加分系統相同，不補 0
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const firstOfMonth = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
+const fmtDay = (d) => `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`;
+const fmtShort = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
+const fmtTime = (t) => new Date(t).toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+// ---------- 分數 ----------
+const signed = (v) => (v > 0 ? `+${v}` : v < 0 ? `${MINUS}${-v}` : "0");
+const polarity = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "zero");
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+
+/** 解析老師輸入的分數：+4、-2、−2、４、空白 → 數字或 null；看不懂回 undefined */
+function parsePoints(raw) {
+  const s = String(raw ?? "").trim()
+    .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
+    .replace(/＋/g, "+").replace(/[－−–—]/g, "-").replace(/\s+/g, "");
+  if (s === "") return null;
+  return /^[+-]?\d{1,3}$/.test(s) ? Number(s) : undefined;
+}
+
+const SEAT_RE = /^\s*(\d{1,3})\s*號?\s*[.、．:：-]?\s*/;
+/** 學生名單（依座號排序）。key 與課堂加分系統相同：`${姓名}-${索引}` */
+function roster() {
+  return students.map((raw, index) => {
+    const m = raw.match(SEAT_RE);
+    const seat = m ? Number(m[1]) : index + 1;
+    const name = (m ? raw.slice(m[0].length) : raw).trim();
+    return { index, raw, seat, name, label: name || `${seat} 號`, key: `${raw}-${index}` };
+  }).sort((a, b) => a.seat - b.seat || a.index - b.index);
+}
+function seatMap(r = roster()) {
+  const m = new Map();
+  for (const s of r) if (!m.has(s.seat)) m.set(s.seat, s);
+  return m;
+}
+function addTo(dateKey, key, delta) {
+  const day = scores[dateKey] || (scores[dateKey] = {});
+  day[key] = num(day[key]) + delta;
+}
+function setTo(dateKey, key, value) {
+  const day = scores[dateKey] || (scores[dateKey] = {});
+  day[key] = value;
+}
+/** 拿掉 0 分和空的日子（少了也等於 0，課堂加分系統讀起來一樣） */
+function tidy(dateKey) {
+  const day = scores[dateKey];
+  if (!day) return;
+  for (const k of Object.keys(day)) if (num(day[k]) === 0) delete day[k];
+  if (Object.keys(day).length === 0) delete scores[dateKey];
+}
+function studentSum(dateKey) {
+  const day = scores[dateKey];
+  if (!day) return null;
+  const vals = Object.entries(day).filter(([k]) => !k.startsWith("group-")).map(([, v]) => num(v));
+  return vals.some((v) => v !== 0) ? vals.reduce((a, b) => a + b, 0) : null;
+}
+function totals(dates) {
+  const t = {};
+  for (const d of dates) {
+    const day = scores[dk(d)];
+    if (day) for (const [k, v] of Object.entries(day)) t[k] = num(t[k]) + num(v);
+  }
+  return t;
+}
+const hasGroupScores = () => Object.values(scores).some((day) => Object.entries(day).some(([k, v]) => k.startsWith("group-") && num(v) !== 0));
+function addToSmallestGroup(name) {
+  if (!groups.length) return;
+  let g = groups[0];
+  for (const x of groups) if (x.length < g.length) g = x;
+  g.push(name);
+}
+
+// ---------- 畫面切換（網址 #2026-12-5 是某一天，#2026-12 是某個月；手機返回鍵可用） ----------
+const view = { mode: "month", month: firstOfMonth(today()), day: today(), tab: "score" };
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  let m = h.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) { view.mode = "day"; view.day = new Date(+m[1], m[2] - 1, +m[3]); view.month = firstOfMonth(view.day); }
+  else if ((m = h.match(/^(\d{4})-(\d{1,2})$/))) { view.mode = "month"; view.month = new Date(+m[1], m[2] - 1, 1); }
+  else { view.mode = "month"; view.month = firstOfMonth(today()); }
+  render();
+}
+const goDay = (d) => { location.hash = dk(d); };
+const goMonth = (d) => { location.hash = `${d.getFullYear()}-${d.getMonth() + 1}`; };
+window.addEventListener("hashchange", route);
+
+function render() {
+  show("monthView", view.mode === "month");
+  show("dayView", view.mode === "day");
+  if (view.mode === "month") renderMonth(); else renderDay();
+  $("trayTarget").textContent = `記到 ${fmtDay(scanTarget())}`;
+}
+const scanTarget = () => (view.mode === "day" ? view.day : today());
+
+// ---------- 月曆 ----------
+function renderMonth() {
+  const m = view.month;
+  $("monthTitle").textContent = `${m.getFullYear()} 年 ${m.getMonth() + 1} 月`;
+  const cal = $("cal");
+  cal.replaceChildren(...[..."日一二三四五六"].map((w) => el("div", { class: "dow", "aria-hidden": "true", textContent: w })),
+    el("div", { class: "dow", "aria-hidden": "true", textContent: "週" }));
+  const start = addDays(m, -m.getDay());
+  const daysIn = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  const weeks = Math.ceil((m.getDay() + daysIn) / 7);
+  const t = dk(today());
+  for (let w = 0; w < weeks; w++) {
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(start, w * 7 + i);
+      const sum = studentSum(dk(d));
+      const cls = ["day", d.getMonth() !== m.getMonth() && "out", dk(d) === t && "today"].filter(Boolean).join(" ");
+      cal.append(el("button", {
+        type: "button", class: cls, onclick: () => goDay(d),
+        "aria-label": `${fmtDay(d)}${dk(d) === t ? "，今天" : ""}${sum === null ? "" : `，全班合計 ${signed(sum)} 分`}`,
+      },
+        el("span", { class: "dnum", textContent: d.getDate() }),
+        sum === null ? null : el("span", { class: "dsum" + (sum < 0 ? " neg" : ""), textContent: signed(sum) })));
+    }
+    const ws = addDays(start, w * 7), we = addDays(ws, 6);
+    cal.append(el("button", {
+      type: "button", class: "week", textContent: "週統計",
+      "aria-label": `${fmtShort(ws)} 到 ${fmtShort(we)} 週統計`,
+      onclick: () => openSummary(`週統計：${fmtShort(ws)}（日）– ${fmtShort(we)}（六）`, Array.from({ length: 7 }, (_, i) => addDays(ws, i))),
+    }));
+  }
+}
+$("prevMonth").onclick = () => goMonth(new Date(view.month.getFullYear(), view.month.getMonth() - 1, 1));
+$("nextMonth").onclick = () => goMonth(new Date(view.month.getFullYear(), view.month.getMonth() + 1, 1));
+$("monthSumBtn").onclick = () => {
+  const m = view.month, n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  openSummary(`${m.getFullYear()} 年 ${m.getMonth() + 1} 月統計`, Array.from({ length: n }, (_, i) => addDays(m, i)));
+};
+
+// ---------- 單日 ----------
+function renderDay() {
+  const d = view.day, key = dk(d);
+  $("dayTitle").textContent = fmtDay(d);
+  $("backMonth").textContent = `‹ ${d.getMonth() + 1} 月`;
+  $("tabScore").setAttribute("aria-pressed", String(view.tab === "score"));
+  $("tabChart").setAttribute("aria-pressed", String(view.tab === "chart"));
+  const r = roster();
+  const day = scores[key] || {};
+  const vals = r.map((s) => num(day[s.key]));
+  const up = vals.filter((v) => v > 0).length, down = vals.filter((v) => v < 0).length;
+  show("dayEmpty", r.length === 0);
+  $("dayNote").textContent = r.length === 0 ? "" : (up || down)
+    ? `${up} 人加分、${down} 人扣分，全班合計 ${signed(vals.reduce((a, b) => a + b, 0))}。點分數可以直接輸入。`
+    : "這天還沒有紀錄。按 ＋ − 記分，或拍下黑板一次記好。";
+
+  show("scorePane", view.tab === "score");
+  show("chartPane", view.tab === "chart");
+  const max = Math.max(0, ...vals);
+
+  if (view.tab === "chart") {
+    renderBars($("chartPane"), r.map((s) => ({ tag: s.seat, label: s.label, value: num(day[s.key]) })), "這天還沒有紀錄。");
+    return;
+  }
+  $("strips").replaceChildren(...r.map((s) => scoreRow({
+    kind: "student", key: s.key, tag: s.seat, label: s.label, value: num(day[s.key]), top: max > 0 && num(day[s.key]) === max,
+  })));
+  show("groupBox", groups.length > 0);
+  $("groupRows").replaceChildren(...groups.map((g, i) => {
+    const names = g.map((raw) => r.find((s) => s.raw === raw)?.label ?? raw);
+    return scoreRow({ kind: "group", key: String(i), tag: `${i + 1}組`, label: `第 ${i + 1} 組`, sub: names.join("、") || "沒有組員", value: num(day[`group-${i}`]) });
+  }));
+}
+
+function scoreRow({ kind, key, tag, label, sub, value, top }) {
+  return el("div", { class: "srow" + (top ? " top" : ""), dataset: { kind, key } },
+    el("span", { class: "tag" + (kind === "group" ? " tag-group" : ""), "aria-hidden": "true", textContent: tag }),
+    el("span", { class: "who" }, el("span", { class: "name", textContent: label }), sub ? el("span", { class: "sub", textContent: sub }) : null),
+    el("button", { type: "button", class: "pm minus", dataset: { act: "-1" }, "aria-label": `${label} 扣 1 分`, textContent: MINUS }),
+    el("button", { type: "button", class: "pts " + polarity(value), dataset: { act: "edit" }, textContent: signed(value),
+      "aria-label": `${label}：${signed(value)} 分${top ? "，今天最高" : ""}。點一下直接輸入` }),
+    el("button", { type: "button", class: "pm plus", dataset: { act: "1" }, "aria-label": `${label} 加 1 分`, textContent: "+" }));
+}
+
+for (const id of ["strips", "groupRows"]) {
+  $(id).addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const { kind, key } = btn.closest(".srow").dataset;
+    const act = btn.dataset.act;
+    if (act === "edit") return openEdit(kind, key);
+    changeScore(kind, key, Number(act));
+    // 重畫後把焦點放回同一個按鈕（鍵盤操作不會跳走）
+    $(id).querySelector(`.srow[data-kind="${kind}"][data-key="${CSS.escape(key)}"] [data-act="${act}"]`)?.focus();
+  });
+}
+
+function changeScore(kind, key, delta) {
+  const dkey = dk(view.day);
+  if (kind === "group") {
+    const i = Number(key);
+    addTo(dkey, `group-${i}`, delta);
+    for (const name of groups[i] || []) {     // 同課堂加分系統：小組加分也加到每位組員
+      const idx = students.indexOf(name);
+      if (idx !== -1) addTo(dkey, `${name}-${idx}`, delta);
+    }
+  } else {
+    addTo(dkey, key, delta);
+  }
+  tidy(dkey);
+  save();
+  renderDay();
+}
+
+let editing = null;
+function openEdit(kind, key) {
+  const dkey = dk(view.day);
+  const cur = num(scores[dkey]?.[kind === "group" ? `group-${key}` : key]);
+  const label = kind === "group" ? `第 ${Number(key) + 1} 組` : roster().find((s) => s.key === key)?.label ?? key;
+  editing = { kind, key, cur };
+  $("editTitle").textContent = `${label}　${fmtDay(view.day)}`;
+  $("editHint").textContent = kind === "group" ? "改小組分數時，差多少分也會同樣加減到每位組員。" : "";
+  $("editInput").value = cur ? signed(cur).replace(MINUS, "-") : "";
+  $("editDialog").returnValue = "";
+  $("editDialog").showModal();
+  $("editInput").select();
+}
+$("editDialog").addEventListener("close", () => {
+  if ($("editDialog").returnValue !== "save" || !editing) return;
+  const v = parsePoints($("editInput").value);
+  if (v === undefined) return toast("看不懂這個分數，請輸入像 +4 或 -2 的數字。");
+  const diff = (v ?? 0) - editing.cur;
+  if (diff) changeScore(editing.kind, editing.key, diff);
+  editing = null;
+});
+
+$("backMonth").onclick = () => goMonth(view.day);
+$("prevDay").onclick = () => goDay(addDays(view.day, -1));
+$("nextDay").onclick = () => goDay(addDays(view.day, 1));
+$("tabScore").onclick = () => { view.tab = "score"; renderDay(); };
+$("tabChart").onclick = () => { view.tab = "chart"; renderDay(); };
+$("emptyRoster").onclick = () => openRoster();
+
+// ---------- 長條圖：每位學生一列，座號、姓名、長條、數字 ----------
+function renderBars(box, items, emptyText) {
+  const vals = items.map((i) => i.value);
+  if (!items.length || vals.every((v) => v === 0)) {
+    box.replaceChildren(el("p", { class: "hint", textContent: items.length ? emptyText : "還沒有學生名單。" }));
+    return;
+  }
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
+  const zero = (-lo / span) * 100;
+  const max = Math.max(...vals);
+  const legend = el("p", { class: "chart-legend" },
+    hi > 0 ? el("span", {}, el("i", { style: "background:var(--bar-plus)" }), "加分") : null,
+    lo < 0 ? el("span", {}, el("i", { style: "background:var(--bar-minus)" }), "扣分") : null);
+  const rows = items.map((it) => {
+    const v = it.value, top = max > 0 && v === max;
+    const bar = v === 0 ? null : el("span", {
+      class: "bar " + (v > 0 ? "plus" : "minus"),
+      style: `left:${v > 0 ? zero : ((v - lo) / span) * 100}%;width:${(Math.abs(v) / span) * 100}%`,
+    });
+    return el("div", { class: "brow" + (top ? " top" : ""), title: `${it.label}：${signed(v)} 分` },
+      el("span", { class: "tag" + (it.group ? " tag-group" : ""), "aria-hidden": "true", textContent: it.tag }),
+      el("span", { class: "name", textContent: it.label }),
+      el("span", { class: "track", "aria-hidden": "true" }, el("span", { class: "zero", style: `left:${zero}%` }), bar),
+      el("span", { class: "val" + (v < 0 ? " neg" : ""), textContent: signed(v), "aria-label": `${signed(v)} 分${top ? "，最高" : ""}` }));
+  });
+  box.replaceChildren(legend, el("div", { class: "bars" }, rows));
+}
+
+// ---------- 週／月統計 ----------
+const sum = { items: [], groupItems: [], sort: "seat", title: "" };
+function openSummary(title, dates) {
+  const t = totals(dates);
+  const r = roster();
+  sum.title = title;
+  sum.items = r.map((s) => ({ tag: s.seat, label: s.label, value: num(t[s.key]) }));
+  sum.groupItems = groups.map((g, i) => ({ tag: `${i + 1}組`, label: `第 ${i + 1} 組`, value: num(t[`group-${i}`]), group: true }));
+  const n = dates.filter((d) => studentSum(dk(d)) !== null).length;
+  $("sumTitle").textContent = title;
+  $("sumNote").textContent = `${dates.length} 天中有 ${n} 天有紀錄。`;
+  renderSummary();
+  $("sumDialog").showModal();
+}
+function renderSummary() {
+  $("sortSeat").setAttribute("aria-pressed", String(sum.sort === "seat"));
+  $("sortScore").setAttribute("aria-pressed", String(sum.sort === "score"));
+  const items = sum.sort === "score" ? [...sum.items].sort((a, b) => b.value - a.value || a.tag - b.tag) : sum.items;
+  renderBars($("sumBars"), items, "這段期間還沒有紀錄。");
+  show("sumGroups", sum.groupItems.some((g) => g.value !== 0));
+  renderBars($("sumGroupBars"), sum.groupItems, "");
+}
+$("sortSeat").onclick = () => { sum.sort = "seat"; renderSummary(); };
+$("sortScore").onclick = () => { sum.sort = "score"; renderSummary(); };
+$("sumCopy").onclick = async () => {
+  const lines = [["座號", "姓名", "合計"], ...sum.items.map((i) => [i.tag, i.label, i.value])];
+  if (sum.groupItems.length) lines.push([], ...sum.groupItems.map((g) => ["", g.label, g.value]));
+  await copyText(lines.map((l) => l.join("\t")).join("\n"));
+  show("sumCopied", true);
+  setTimeout(() => show("sumCopied", false), 2000);
+};
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    const ta = el("textarea", { value: text });
+    document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+}
+
+// ---------- 拍黑板 → 辨識 ----------
+$("shootBtn").onclick = () => $("camInput").click();
+$("albumBtn").onclick = () => $("albumInput").click();
+for (const id of ["camInput", "albumInput"]) {
+  $(id).addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (file) startScan(file);
+  });
+}
+
+// 依 EXIF 方向轉正後縮小，輸出 JPEG data URL（與 index.html 相同）
+async function shrink(file) {
+  let src;
+  try {
+    src = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    src = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  const scale = Math.min(1, MAX_EDGE / Math.max(src.width, src.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(src.width * scale);
+  canvas.height = Math.round(src.height * scale);
+  canvas.getContext("2d").drawImage(src, 0, 0, canvas.width, canvas.height);
+  if (src.close) src.close();
+  return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+}
+
+const STATUS_TEXT = {
+  agree: "三個模型一致",
+  majority: "多數一致，請看一眼",
+  single: "只有一個模型讀到，請確認",
+  conflict: "答案都不同，請確認",
+  missing: "讀不出來，請輸入",
+  edited: "老師已修改",
+};
+let scan = null;   // { date, image, data, seats, labels, mode, ctrl }
+
+async function startScan(file) {
+  const date = scanTarget();
+  let image;
+  try { image = await shrink(file); } catch { return toast("這個檔案無法當成照片讀取，請改用 JPG 或 PNG。"); }
+  scan = { date, image, data: null, seats: [], labels: {}, mode: null };
+  $("scanTitle").textContent = `拍黑板：記到 ${fmtDay(date)}`;
+  $("scanImg").src = image;
+  $("scanPhoto").classList.remove("zoomed");
+  $("scanDialog").showModal();
+  recognize();
+}
+
+async function recognize() {
+  const job = scan;
+  if (!job) return;
+  show("scanWorking", true); show("scanError", false); show("scanResult", false);
+  $("scanApply").disabled = true;
+  $("scanApply").textContent = "寫入";
+  const t0 = Date.now();
+  const timer = setInterval(() => { $("elapsed").textContent = Math.floor((Date.now() - t0) / 1000); }, 250);
+  $("elapsed").textContent = "0";
+  job.ctrl = new AbortController();
+  try {
+    const headers = { "Content-Type": "application/json" };
+    const code = localStorage.getItem("bo-access-code");
+    if (code) headers["X-Access-Code"] = code;
+    const res = await fetch(API + "/api/seats", { method: "POST", headers, body: JSON.stringify({ image: job.image }), signal: job.ctrl.signal });
+    let data = null;
+    try { data = await res.json(); } catch { /* 不是 JSON */ }
+    if (scan !== job) return;                       // 老師已經關掉或換了一張
+    if (res.status === 401) return scanFail("需要通行碼才能使用。", true);
+    if (!res.ok || !data) return scanFail((data && data.message) || `伺服器回應 ${res.status}，請稍後再試。`);
+    if (data.today) { $("quota").textContent = `今天已辨識 ${data.today.count}／${data.today.limit} 張`; show("quota", true); }
+    if (!data.ok) return scanFail("三個模型都沒有讀到座號。請讓整排座號紙條入鏡、正面拍、避開反光後重拍。");
+    job.data = data;
+    job.labels = Object.fromEntries((data.models || []).map((m) => [m.key, m.label]));
+    job.seats = data.seats.map((s) => ({ ...s, original: s.value }));
+    // 這天已經寫入過黑板、或分數看起來已經包含這塊黑板 → 預設「取代」，避免重複加
+    job.mode = (applied[dk(job.date)] || []).length || alreadyOnDay(job).looks ? "replace" : "add";
+    renderScan();
+  } catch (err) {
+    if (scan === job && err.name !== "AbortError") scanFail("連不到辨識服務，請檢查網路後再試一次。");
+  } finally {
+    clearInterval(timer);
+    if (scan === job) show("scanWorking", false);
+  }
+}
+
+function scanFail(msg, needCode = false) {
+  $("scanErrorText").textContent = msg;
+  show("codeRow", needCode);
+  show("scanRetry", !needCode);
+  show("scanError", true);
+}
+$("scanRetry").onclick = () => recognize();
+$("codeSave").onclick = () => {
+  const v = $("codeInput").value.trim();
+  if (!v) return;
+  localStorage.setItem("bo-access-code", v);
+  recognize();
+};
+$("scanPhoto").onclick = () => $("scanPhoto").classList.toggle("zoomed");
+$("scanDialog").addEventListener("close", () => {
+  if (scan?.ctrl) scan.ctrl.abort();
+  scan = null;
+});
+
+/** 一個座號寫入後會變成多少；null 表示不改 */
+function planFor(s, rosterBySeat, day, mode) {
+  const st = rosterBySeat.get(s.seat);
+  if (!st) return { st: null, before: null, after: null };
+  const before = num(day[st.key]);
+  if (s.status === "missing" && s.value === null) return { st, before, after: before };   // 讀不出來的不動
+  const v = s.value ?? 0;
+  return { st, before, after: mode === "replace" ? v : before + v };
+}
+
+/** 這天的分數是不是已經和黑板一樣（換了裝置、沒有寫入紀錄時也能發現重複） */
+function alreadyOnDay(job) {
+  const bySeat = seatMap(), day = scores[dk(job.date)] || {};
+  const marked = job.seats.map((s) => ({ s, st: bySeat.get(s.seat) })).filter((x) => x.st && typeof x.s.value === "number" && x.s.value !== 0);
+  const same = marked.filter((x) => num(day[x.st.key]) === x.s.value).length;
+  return { same, looks: marked.length >= 3 && same / marked.length >= 0.6 };
+}
+
+function renderScan() {
+  const job = scan, d = job.data, dkey = dk(job.date);
+  const r = roster(), bySeat = seatMap(r);
+  const day = scores[dkey] || {};
+  const hasDay = r.some((s) => num(day[s.key]) !== 0);
+
+  // 總結
+  const c = { agree: 0, majority: 0, single: 0, conflict: 0, missing: 0, edited: 0 };
+  for (const s of job.seats) c[s.status]++;
+  const look = c.majority + c.single, check = c.conflict + c.missing;
+  $("scanVerdict").textContent = `讀到 ${job.seats.length} 個座號。` + (look + check === 0
+    ? "全部三個模型一致，可以直接寫入。"
+    : [look && `黃色 ${look} 個請看一眼`, check && `紅色 ${check} 個請確認`].filter(Boolean).join("，") + "，可以對照上面的照片。");
+  $("scanWarnings").replaceChildren(...(d.warnings || []).map((w) => el("li", { textContent: w })));
+
+  // 名單對照
+  const notes = [];
+  const seen = new Set(job.seats.map((s) => s.seat));
+  const extra = job.seats.filter((s) => !bySeat.has(s.seat)).map((s) => s.seat);
+  if (r.length === 0) {
+    notes.push(el("div", { class: "note" },
+      el("p", { textContent: `還沒有學生名單。要用黑板上的 ${job.seats.length} 個座號建立名單嗎？之後可以在「學生名單」補上名字。` }),
+      el("button", { type: "button", class: "btn-quiet", textContent: "用這些座號建立名單", onclick: () => addSeatsToRoster(job.seats.map((s) => s.seat)) })));
+  } else if (extra.length) {
+    notes.push(el("div", { class: "note" },
+      el("p", { textContent: `名單裡沒有座號 ${extra.join("、")}，這些不會寫入。如果是看錯了可以不理它。` }),
+      el("button", { type: "button", class: "btn-quiet", textContent: "把這些座號加進名單", onclick: () => addSeatsToRoster(extra) })));
+  }
+  const unseen = r.filter((s) => !seen.has(s.seat)).map((s) => s.seat);
+  if (r.length && unseen.length) notes.push(el("p", { class: "fine", textContent: `黑板上沒看到座號 ${[...new Set(unseen)].join("、")}，他們的分數不會改變。` }));
+  const prior = applied[dkey] || [];
+  const fp = fingerprint(job.seats);
+  const dup = alreadyOnDay(job);
+  if (prior.some((p) => p.fp === fp)) {
+    const p = prior.find((x) => x.fp === fp);
+    notes.push(el("div", { class: "alert" }, el("p", { textContent: `這張黑板的分數 ${fmtTime(p.at)} 已經寫入過 ${fmtDay(job.date)}。選「加到原本的分數上」會重複計算。` })));
+  } else if (dup.looks) {
+    notes.push(el("div", { class: "alert" }, el("p", { textContent: `${fmtDay(job.date)} 已經有 ${dup.same} 位的分數和黑板上一模一樣，看起來已經寫入過這塊黑板了。選「加到原本的分數上」會重複計算。` })));
+  } else if (prior.length) {
+    notes.push(el("div", { class: "note" }, el("p", { textContent: `${fmtDay(job.date)} 在 ${fmtTime(prior[prior.length - 1].at)} 已經寫入過一次黑板分數。黑板如果是整天累計的，請選「取代」，才不會重複計算。` })));
+  }
+  $("scanNotes").replaceChildren(...notes);
+
+  // 加上去／取代
+  show("scanMode", hasDay);
+  const mode = hasDay ? job.mode : "add";
+  for (const radio of document.querySelectorAll('#scanMode input[name="mode"]')) radio.checked = radio.value === mode;
+
+  // 每個座號
+  let changes = 0;
+  $("scanRows").replaceChildren(...job.seats.map((s, i) => {
+    const { st, before, after } = planFor(s, bySeat, day, mode);
+    const changed = st && after !== before;
+    if (changed) changes++;
+    const valueText = s.value === null ? el("span", { class: "blank", textContent: s.status === "missing" ? "讀不出" : "沒寫" }) : signed(s.value);
+    return el("tr", { class: st ? "" : "skip" },
+      el("td", { class: "tagcell" }, el("span", { class: "tag", textContent: s.seat })),
+      el("td", { class: "nm" + (st ? "" : " off"), textContent: st ? st.label : "不在名單" }),
+      el("td", {}, el("button", {
+        type: "button", class: "cell st-" + s.status, onclick: () => openCell(i),
+        "aria-label": `座號 ${s.seat}，黑板上 ${s.value === null ? "沒寫" : signed(s.value)}，${STATUS_TEXT[s.status]}。點一下修改`,
+      }, valueText)),
+      el("td", { class: "chg" + (changed ? "" : " same") }, st ? (changed ? `${signed(before)} → ${signed(after)}` : signed(before)) : "—"));
+  }));
+  $("scanApply").disabled = changes === 0;
+  $("scanApply").textContent = changes ? `寫入 ${fmtDay(job.date)}（${changes} 人）` : "沒有要改的分數";
+
+  renderModels();
+  show("scanResult", true);
+}
+
+function renderModels() {
+  const d = scan.data, table = $("modelTable");
+  const head = el("tr", {}, ...["模型", "時間", "與結果相同"].map((t) => el("th", { scope: "col", textContent: t })));
+  const rows = (d.models || []).map((m) => {
+    if (!m.ok) return el("tr", {}, el("td", { textContent: m.label }), el("td", { textContent: m.ms ? `${(m.ms / 1000).toFixed(1)} 秒` : "—" }), el("td", { textContent: "失敗：" + (m.error || "未知原因") }));
+    const mine = new Map((m.seats || []).map((s) => [s.seat, s.value]));
+    const same = d.seats.filter((s) => mine.has(s.seat) && mine.get(s.seat) === s.value).length;
+    return el("tr", {}, el("td", { textContent: m.label }), el("td", { textContent: `${(m.ms / 1000).toFixed(1)} 秒` }), el("td", { textContent: `${same}／${d.seats.length}` }));
+  });
+  table.replaceChildren(el("thead", {}, head), el("tbody", {}, rows));
+  const usd = (d.neurons || 0) * 0.011 / 1000;
+  $("costLine").textContent = `這次用了 ${d.neurons} neurons（約 US$${usd.toFixed(4)}），每天前 10,000 neurons 免費。總耗時 ${(d.ms / 1000).toFixed(1)} 秒。`;
+}
+
+document.querySelectorAll('#scanMode input[name="mode"]').forEach((radio) => {
+  radio.addEventListener("change", () => { if (scan) { scan.mode = radio.value; renderScan(); } });
+});
+
+const fingerprint = (seats) => seats.map((s) => `${s.seat}:${s.value}`).join(",");
+
+function addSeatsToRoster(seatList) {
+  const have = new Set(roster().map((s) => s.seat));
+  for (const seat of [...new Set(seatList)].sort((a, b) => a - b)) {
+    if (have.has(seat)) continue;
+    const raw = `${seat}號`;
+    students.push(raw);
+    addToSmallestGroup(raw);
+  }
+  save();
+  render();
+  if (scan) renderScan();
+}
+
+// 修改辨識到的一格
+let cellIdx = null;
+function openCell(i) {
+  const s = scan.seats[i];
+  cellIdx = i;
+  const st = seatMap().get(s.seat);
+  $("cellTitle").textContent = `座號 ${s.seat}${st ? " " + st.label : ""}：${STATUS_TEXT[s.status]}`;
+  const fmtVote = (v) => (v === null ? "沒寫" : v === "?" ? "讀不出" : signed(v));
+  $("cellVotes").replaceChildren(...Object.entries(scan.labels).map(([key, label]) =>
+    el("li", {}, el("span", { textContent: label }), el("b", { textContent: key in s.votes ? fmtVote(s.votes[key]) : "沒看到這個座號" }))));
+  $("cellInput").value = s.value === null ? "" : signed(s.value).replace(MINUS, "-");
+  $("cellDialog").returnValue = "";
+  $("cellDialog").showModal();
+  $("cellInput").select();
+}
+$("cellDialog").addEventListener("close", () => {
+  if ($("cellDialog").returnValue !== "save" || cellIdx === null || !scan) return;
+  const v = parsePoints($("cellInput").value);
+  if (v === undefined) return toast("看不懂這個分數，請輸入像 +4 或 -2 的數字，沒寫字就留空。");
+  const s = scan.seats[cellIdx];
+  s.value = v;
+  s.status = "edited";
+  cellIdx = null;
+  renderScan();
+});
+
+// 寫入
+$("scanApply").onclick = () => {
+  const job = scan;
+  if (!job) return;
+  const dkey = dk(job.date);
+  const r = roster(), bySeat = seatMap(r);
+  const day = scores[dkey] || {};
+  const hasDay = r.some((s) => num(day[s.key]) !== 0);
+  const mode = hasDay ? job.mode : "add";
+  const undo = { day: scores[dkey] ? { ...scores[dkey] } : null, applied: applied[dkey] ? [...applied[dkey]] : null };
+  let up = 0, down = 0;
+  for (const s of job.seats) {
+    const { st, before, after } = planFor(s, bySeat, day, mode);
+    if (!st || after === before) continue;
+    setTo(dkey, st.key, after);
+    if (after > before) up++; else down++;
+  }
+  tidy(dkey);
+  applied[dkey] = [...(applied[dkey] || []), { fp: fingerprint(job.seats), at: Date.now(), mode }];
+  save();
+  $("scanDialog").close();
+  goDay(job.date);
+  render();
+  toast(`已寫入 ${fmtDay(job.date)}：${up} 人分數變多、${down} 人變少。`, () => {
+    if (undo.day) scores[dkey] = undo.day; else delete scores[dkey];
+    if (undo.applied) applied[dkey] = undo.applied; else delete applied[dkey];
+    save();
+    render();
+    toast("已復原。");
+  });
+};
+
+// ---------- 學生名單 ----------
+$("rosterBtn").onclick = () => openRoster();
+function openRoster() {
+  $("rosterText").value = students.join("\n");
+  checkRoster();
+  $("rosterDialog").showModal();
+}
+function rosterLines() { return $("rosterText").value.split("\n").map((s) => s.trim()).filter(Boolean); }
+function checkRoster() {
+  const lines = rosterLines();
+  const seats = lines.map((raw, i) => { const m = raw.match(SEAT_RE); return m ? Number(m[1]) : i + 1; });
+  const dup = [...new Set(seats.filter((s, i) => seats.indexOf(s) !== i))];
+  $("rosterCheck").textContent = `共 ${lines.length} 位。` + (dup.length ? `座號 ${dup.join("、")} 重複了，辨識黑板時只會對到第一位。` : "");
+}
+$("rosterText").addEventListener("input", checkRoster);
+$("fillBtn").onclick = () => {
+  const a = Number($("fillFrom").value), b = Number($("fillTo").value);
+  if (!(a >= 1 && b >= a && b <= 99)) return toast("請輸入 1 到 99 之間的座號範圍。");
+  const lines = rosterLines();
+  const have = new Set(lines.map((raw, i) => { const m = raw.match(SEAT_RE); return m ? Number(m[1]) : i + 1; }));
+  for (let s = a; s <= b; s++) if (!have.has(s)) lines.push(`${s}號`);
+  $("rosterText").value = lines.join("\n");
+  checkRoster();
+};
+$("rosterSave").onclick = async () => {
+  const old = students.slice();
+  const next = rosterLines();
+  // 新的每一行對到舊名單的哪一位：完全相同的字 → 同一人；同一行換了名字 → 改名。分數跟著人走。
+  const from = new Array(next.length).fill(-1), used = new Set();
+  next.forEach((n, j) => {
+    for (let i = 0; i < old.length; i++) if (old[i] === n && !used.has(i)) { from[j] = i; used.add(i); break; }
+  });
+  const nextSet = new Set(next);
+  next.forEach((n, j) => {
+    if (from[j] === -1 && j < old.length && !used.has(j) && !nextSet.has(old[j])) { from[j] = j; used.add(j); }
+  });
+  const removed = old.filter((_, i) => !used.has(i));
+  if (removed.length && !(await ask(`名單少了 ${removed.length} 位（${removed.slice(0, 5).join("、")}${removed.length > 5 ? "…" : ""}）。他們的分數紀錄會留在匯出檔裡，但不會再顯示。確定儲存？`, "儲存"))) return;
+
+  const keyMap = new Map();
+  from.forEach((i, j) => { if (i !== -1) keyMap.set(`${old[i]}-${i}`, `${next[j]}-${j}`); });
+  for (const [dkey, day] of Object.entries(scores)) {
+    const out = {};
+    for (const [k, v] of Object.entries(day)) {
+      const nk = keyMap.get(k) ?? k;
+      out[nk] = num(out[nk]) + num(v);
+    }
+    scores[dkey] = out;
+  }
+  const rename = new Map();
+  from.forEach((i, j) => { if (i !== -1) rename.set(old[i], next[j]); });
+  groups = groups.map((g) => g.filter((n) => rename.has(n)).map((n) => rename.get(n)));
+  next.forEach((n, j) => { if (from[j] === -1) addToSmallestGroup(n); });
+  students = next;
+  save();
+  $("rosterDialog").close();
+  render();
+  if (scan?.data) renderScan();
+  toast(`名單已儲存，共 ${students.length} 位。`);
+};
+
+// ---------- 分組 ----------
+$("groupBtn").onclick = () => { renderGroupDialog(); $("groupDialog").showModal(); };
+function renderGroupDialog() {
+  const locked = hasGroupScores();
+  $("groupCount").value = groups.length || "";
+  $("groupCount").disabled = locked;
+  $("groupMake").disabled = locked;
+  show("groupClear", groups.length > 0 && !locked);
+  show("groupLock", locked);
+  show("groupEmpty", groups.length === 0);
+  const r = roster();
+  $("groupList").replaceChildren(...(groups.length ? r : []).map((s) => {
+    const gi = groups.findIndex((g) => g.includes(s.raw));
+    const sel = el("select", { "aria-label": `${s.label} 的組別`, onchange: (e) => moveToGroup(s.raw, Number(e.target.value)) },
+      el("option", { value: "-1", textContent: "不分組" }),
+      ...groups.map((_, i) => el("option", { value: String(i), textContent: `第 ${i + 1} 組` })));
+    sel.value = String(gi);
+    return el("div", { class: "grow" }, el("span", { class: "tag", "aria-hidden": "true", textContent: s.seat }), el("span", { textContent: s.label }), sel);
+  }));
+}
+function moveToGroup(raw, target) {
+  for (const g of groups) { const i = g.indexOf(raw); if (i !== -1) g.splice(i, 1); }
+  if (target >= 0) groups[target].push(raw);
+  save();
+  render();
+}
+$("groupMake").onclick = async () => {
+  const n = Number($("groupCount").value);
+  if (!(n >= 1 && n <= 20)) return toast("請輸入 1 到 20 組。");
+  if (!students.length) return toast("請先輸入學生名單。");
+  if (groups.length && !(await ask(`重新分成 ${n} 組？目前的分組會被取代。`, "重新分組"))) return;
+  groups = Array.from({ length: n }, () => []);
+  roster().forEach((s, i) => groups[i % n].push(s.raw));
+  save();
+  renderGroupDialog();
+  render();
+};
+$("groupClear").onclick = async () => {
+  if (!(await ask("取消分組？", "取消分組"))) return;
+  groups = [];
+  save();
+  renderGroupDialog();
+  render();
+};
+
+// ---------- 匯出／匯入（格式同課堂加分系統） ----------
+$("dataBtn").onclick = () => {
+  const days = Object.keys(scores).length;
+  $("dataStat").textContent = `目前有 ${students.length} 位學生、${days} 天的紀錄、${groups.length} 個小組。`;
+  $("dataDialog").showModal();
+};
+$("exportBtn").onclick = () => {
+  // boardScans 是選用欄位：記錄哪幾天寫入過黑板，換裝置後也能提醒重複寫入；課堂加分系統讀檔時會略過它
+  const json = JSON.stringify({ students, scores, groups, boardScans: applied });
+  const a = el("a", { href: URL.createObjectURL(new Blob([json], { type: "application/json" })) });
+  const t = today();
+  a.download = `class_data_${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, "0")}${String(t.getDate()).padStart(2, "0")}.json`;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("importBtn").onclick = () => $("importInput").click();
+$("importInput").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return toast("這個檔案不是匯出的 JSON 檔。"); }
+  if (!isObj(data) || !Array.isArray(data.students ?? [])) return toast("這個檔案的格式不對，請選「匯出」產生的檔案。");
+  const s = (data.students || []).map(String);
+  const sc = isObj(data.scores) ? data.scores : {};
+  const g = Array.isArray(data.groups) ? data.groups.filter(Array.isArray).map((x) => x.map(String)) : [];
+  if (!(await ask(`匯入 ${s.length} 位學生、${Object.keys(sc).length} 天的紀錄、${g.length} 個小組？目前這台裝置上的資料會被取代。`, "匯入"))) return;
+  students = s; scores = sc; groups = g; applied = isObj(data.boardScans) ? data.boardScans : {};
+  save();
+  $("dataDialog").close();
+  render();
+  toast("匯入完成。");
+});
+$("resetBtn").onclick = async () => {
+  if (!(await ask("清除全部學生名單、分數和分組？清除前建議先匯出備份。這個動作不能復原。", "全部清除", true))) return;
+  students = []; scores = {}; groups = []; applied = {};
+  save();
+  $("dataDialog").close();
+  render();
+  toast("已清除。");
+};
+
+// ---------- 確認視窗、提示訊息 ----------
+function ask(text, okLabel = "確定", danger = false) {
+  return new Promise((resolve) => {
+    const dlg = $("askDialog");
+    $("askText").textContent = text;
+    $("askOk").textContent = okLabel;
+    $("askOk").className = danger ? "btn-danger" : "btn-solid";
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true });
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+}
+let toastTimer = null;
+function toast(text, undo) {
+  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if ($("toast").parentElement !== host) host.append($("toast"));
+  $("toastText").textContent = text;
+  const btn = $("toastUndo");
+  show("toastUndo", !!undo);
+  btn.onclick = undo ? () => { show("toast", false); undo(); } : null;
+  show("toast", true);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => show("toast", false), undo ? 12000 : 3500);
+}
+
+// 輸入框按 Enter（手機鍵盤的「前往」）＝確定，不是表單裡第一顆的「取消」
+for (const [input, dlg] of [["editInput", "editDialog"], ["cellInput", "cellDialog"]]) {
+  $(input).addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $(dlg).close("save"); }
+  });
+}
+
+// 所有「關閉」「取消」按鈕
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+
+route();
+</script>
+</body>
+</html>
