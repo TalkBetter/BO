@@ -39,9 +39,12 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* 粉筆槽固定在畫面最下面，只有上面的內容（.scroller）捲動：手機往下滑到底也不會滑過粉筆槽、露出下面的綠色 */
+html, body { height: 100%; }
 body {
   margin: 0;
-  min-height: 100dvh;
+  display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh; overflow: hidden;
   background:
     radial-gradient(120% 80% at 30% 10%, rgba(255,255,255,.05), transparent 60%),
     radial-gradient(90% 60% at 80% 90%, rgba(255,255,255,.035), transparent 70%),
@@ -54,7 +57,8 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
-.board { max-width: 1120px; margin: 0 auto; padding: 16px 18px 170px; }
+.scroller { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.board { max-width: 1120px; margin: 0 auto; padding: 16px 18px 28px; }
 
 /* 標題列 */
 .masthead {
@@ -216,7 +220,7 @@ input[type="text"], input[type="number"], input[type="password"], textarea, sele
 
 /* ---------- 粉筆槽：左邊切換畫面，中間拍照 ---------- */
 .tray {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  flex: none; position: relative; z-index: 5;
   padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
   background: linear-gradient(var(--tray), var(--tray-edge));
   border-top: 4px solid #a68259; box-shadow: 0 -6px 18px rgba(0,0,0,.25);
@@ -346,7 +350,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 .toast button { background: none; border: 0; color: var(--board-deep); font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px; }
 
 @media (max-width: 560px) {
-  .board { padding: 12px 12px 170px; }
+  .board { padding: 12px 12px 24px; }
   .masthead h1 { font-size: 22px; }
   .month-head h2 { font-size: 19px; min-width: 0; }
   .month-head .btn-quiet { padding: 6px 10px; font-size: 15px; }
@@ -373,12 +377,16 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
   .chalkline { animation: none; background: var(--chalk-dim); }
 }
 @media print {
+  html, body { height: auto; }
+  body { display: block; overflow: visible; }
+  .scroller { overflow: visible; }
   .tray, .tools, .seg, .pm, .toast, .back-btn { display: none !important; }
   body { background: #fff; color: #000; }
 }
 </style>
 </head>
 <body>
+<div class="scroller" id="scroller">
 <main class="board">
   <header class="masthead">
     <h1><button type="button" class="title-btn" id="homeBtn" title="回到這個月的月曆"><svg class="logo" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><polygon points="16,4 19.7,11.9 28.36,12.98 21.99,18.95 23.64,27.52 16,23.3 8.36,27.52 10.01,18.95 3.64,12.98 12.3,11.9" fill="#f2d56b" stroke="#f2d56b" stroke-width="2.6" stroke-linejoin="round"/><circle cx="13.2" cy="15.6" r="1.35" fill="#1a2c23"/><circle cx="18.8" cy="15.6" r="1.35" fill="#1a2c23"/><path d="M13.6 18.5q2.4 2.3 4.8 0" fill="none" stroke="#1a2c23" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="11.6" cy="18.4" rx="1.4" ry=".9" fill="#f39a8f"/><ellipse cx="20.4" cy="18.4" rx="1.4" ry=".9" fill="#f39a8f"/></svg>邱老師加分</button></h1>
@@ -427,6 +435,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
     <div id="chartPane" hidden></div>
   </section>
 </main>
+</div>
 
 <!-- 粉筆槽 -->
 <nav class="tray" aria-label="切換畫面與拍黑板">
@@ -804,7 +813,7 @@ function route() {
   if (m) { view.mode = "day"; view.day = new Date(+m[1], m[2] - 1, +m[3]); view.month = firstOfMonth(view.day); }
   else if ((m = h.match(/^(\d{4})-(\d{1,2})$/))) { view.mode = "month"; view.month = new Date(+m[1], m[2] - 1, 1); }
   else { view.mode = "month"; view.month = firstOfMonth(today()); }
-  if (before !== `${view.mode}|${dk(view.day)}|${dk(view.month)}`) window.scrollTo(0, 0);
+  if (before !== `${view.mode}|${dk(view.day)}|${dk(view.month)}`) $("scroller").scrollTop = 0;
   render();
 }
 // 設定網址後馬上切換畫面（不等 hashchange），之後的 hashchange 再跑一次也一樣
@@ -824,7 +833,7 @@ function backToMonth() {
   const target = monthHash(view.day);
   if (history.state?.fromMonth === target) {
     view.mode = "month"; view.month = firstOfMonth(view.day);   // 先切畫面，返回完成後 route() 結果相同
-    window.scrollTo(0, 0);
+    $("scroller").scrollTop = 0;
     render();
     history.back();
   } else nav(target, false);
