@@ -4,13 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#22382d">
-<title>邱老師加分系統</title>
+<title>邱老師加分</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpolygon points=%2216,4 19.7,11.9 28.36,12.98 21.99,18.95 23.64,27.52 16,23.3 8.36,27.52 10.01,18.95 3.64,12.98 12.3,11.9%22 fill=%22%23f2d56b%22 stroke=%22%23f2d56b%22 stroke-width=%222.6%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2213.2%22 cy=%2215.6%22 r=%221.35%22 fill=%22%231a2c23%22/%3E%3Ccircle cx=%2218.8%22 cy=%2215.6%22 r=%221.35%22 fill=%22%231a2c23%22/%3E%3Cpath d=%22M13.6 18.5q2.4 2.3 4.8 0%22 fill=%22none%22 stroke=%22%231a2c23%22 stroke-width=%221.4%22 stroke-linecap=%22round%22/%3E%3Cellipse cx=%2211.6%22 cy=%2218.4%22 rx=%221.4%22 ry=%22.9%22 fill=%22%23f39a8f%22/%3E%3Cellipse cx=%2220.4%22 cy=%2218.4%22 rx=%221.4%22 ry=%22.9%22 fill=%22%23f39a8f%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:wght@500&text=0123456789&display=swap" rel="stylesheet">
 <style>
-/* 邱老師加分系統：畫面就是那塊黑板。
+/* 邱老師加分：畫面就是那塊黑板。
    粉紅紙條＝座號（跟黑板上貼的一樣），粉筆字＝分數，下方木頭粉筆槽放「回月曆／今天明細」和拍照按鈕。
    辨識結果的粉筆顏色＝比對狀態：白（一致）、黃（請看一眼）、紅（請確認）、藍（老師改過）。 */
 :root {
@@ -63,6 +64,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .masthead h1 { margin: 0; font-size: 26px; letter-spacing: .06em; }
 .title-btn { background: none; border: 0; padding: 0; margin: 0; font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
+/* 標題前的笑臉星星：老師發的加分貼紙 */
+.logo { width: 1.35em; height: 1.35em; vertical-align: -0.3em; margin-right: .3em; transform: rotate(-8deg); transition: transform .25s ease; }
+.title-btn:hover .logo, .title-btn:focus-visible .logo { transform: rotate(8deg) scale(1.08); }
+@media (prefers-reduced-motion: reduce) { .logo { transition: none; } }
 .tools { display: flex; gap: 4px 18px; flex-wrap: wrap; }
 .link {
   background: none; border: 0; padding: 6px 0; cursor: pointer;
@@ -378,7 +383,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 <body>
 <main class="board">
   <header class="masthead">
-    <h1><button type="button" class="title-btn" id="homeBtn" title="回到這個月的月曆">邱老師加分系統</button></h1>
+    <h1><button type="button" class="title-btn" id="homeBtn" title="回到這個月的月曆"><svg class="logo" aria-hidden="true" focusable="false" viewBox="0 0 32 32"><polygon points="16,4 19.7,11.9 28.36,12.98 21.99,18.95 23.64,27.52 16,23.3 8.36,27.52 10.01,18.95 3.64,12.98 12.3,11.9" fill="#f2d56b" stroke="#f2d56b" stroke-width="2.6" stroke-linejoin="round"/><circle cx="13.2" cy="15.6" r="1.35" fill="#1a2c23"/><circle cx="18.8" cy="15.6" r="1.35" fill="#1a2c23"/><path d="M13.6 18.5q2.4 2.3 4.8 0" fill="none" stroke="#1a2c23" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="11.6" cy="18.4" rx="1.4" ry=".9" fill="#f39a8f"/><ellipse cx="20.4" cy="18.4" rx="1.4" ry=".9" fill="#f39a8f"/></svg>邱老師加分</button></h1>
     <nav class="tools" aria-label="設定">
       <button type="button" class="link" id="rosterBtn">學生名單</button>
       <button type="button" class="link" id="dataBtn">匯出／匯入</button>
@@ -637,7 +642,7 @@ dialog label.field { display: block; color: var(--chalk-dim); font-size: 15px; m
 
 <script>
 "use strict";
-// 邱老師加分系統
+// 邱老師加分
 // 資料格式與「課堂加分系統」相同：{ students: [...], scores: { "2026-12-5": { "姓名-索引": 分數 } }, groups: [...] }
 // 座號：姓名前面的數字（「31 林小美」→ 31），沒有就用第幾個（索引＋1）。
 // 拍黑板：辨識完直接寫入，黑板上的座號分數「覆蓋」那天的分數；同時由 API 存到雲端（D1，每天只留最後一次）。

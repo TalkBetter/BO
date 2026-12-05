@@ -15,7 +15,7 @@
 3. 點任一格，可以看到各模型的讀法，並修改數字。
 4. 按「複製表格」，可以直接貼到 Excel 或 Google 試算表。
 
-## 邱老師加分系統（score.html）
+## 邱老師加分（score.html）
 
 網址：https://talkbetter.github.io/BO/score.html
 
